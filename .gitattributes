@@ -1,0 +1,8 @@
+# Fine riga LF per i file di testo; i file binari restano intatti.
+* text=auto eol=lf
+
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary

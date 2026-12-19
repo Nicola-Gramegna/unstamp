@@ -1,0 +1,28 @@
+# --- Segreti: mai su Git ---
+.env
+.env.*
+!.env.example
+
+# --- Dipendenze scaricate da npm (si rigenerano con "npm install") ---
+node_modules/
+
+# --- File prodotti dagli strumenti (si rigenerano) ---
+blockchain/artifacts/
+blockchain/cache/
+blockchain/types/
+blockchain/deployments/
+frontend/dist/
+coverage/
+
+# --- Dati degli utenti e del database: mai su Git ---
+backend/uploads/
+backend/tmp/
+data/
+
+# --- File di sistema e degli editor ---
+.DS_Store
+Thumbs.db
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
