@@ -1,0 +1,16 @@
+{
+  "name": "unstamp-blockchain",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Smart contract di Unstamp, test e nodo Hardhat locale",
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "node": "hardhat node"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-toolbox-mocha-ethers": "^4.0.0",
+    "hardhat": "^3.21.2"
+  }
+}

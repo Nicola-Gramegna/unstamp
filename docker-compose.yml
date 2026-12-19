@@ -1,0 +1,29 @@
+# Servizi di Unstamp. Avvio: docker compose up -d --build
+name: unstamp
+
+services:
+  mongo:
+    image: mongo:8
+    ports:
+      - "${MONGO_PORT:-27017}:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_WEB_PORT:-8025}:8025"
+
+  hardhat:
+    build: ./blockchain
+    ports:
+      - "${HARDHAT_PORT:-8545}:8545"
+
+volumes:
+  mongo-data:
