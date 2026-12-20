@@ -1,0 +1,19 @@
+{
+  "name": "unstamp-backend",
+  "private": true,
+  "version": "0.1.0",
+  "description": "API e worker di Unstamp (Node.js + Express, a livelli)",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "ethers": "^6.17.0",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.2"
+  }
+}
