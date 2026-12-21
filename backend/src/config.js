@@ -29,7 +29,19 @@ export function loadConfig(env = process.env) {
 
   return {
     port: Number(env.API_PORT ?? 3000),
+
+    mongoUri: env.MONGO_URI ?? "mongodb://localhost:27017/unstamp",
+
+    rpcUrl: env.RPC_URL ?? "http://localhost:8545",
     chainId: Number(env.CHAIN_ID ?? 31337),
     contractAddress,
+    contractAbi: deployment?.abi ?? null,
+    workerPrivateKey: env.WORKER_PRIVATE_KEY || null,
+
+    worker: {
+      pollIntervalMs: Number(env.WORKER_POLL_INTERVAL_MS ?? 2000),
+      baseDelayMs: Number(env.WORKER_RETRY_BASE_DELAY_MS ?? 5000),
+      stuckAfterMs: Number(env.WORKER_STUCK_AFTER_MS ?? 5 * 60_000),
+    },
   };
 }

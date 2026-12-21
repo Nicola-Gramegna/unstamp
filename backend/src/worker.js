@@ -1,0 +1,81 @@
+// Punto di avvio del worker: esegue i lavori della coda e controlla le scadenze.
+import { setTimeout as sleep } from "node:timers/promises";
+import { createRegistryGateway } from "./blockchain/registryGateway.js";
+import { loadConfig } from "./config.js";
+import { connectToDatabase } from "./db/mongo.js";
+import { createJobRepository } from "./repositories/jobRepository.js";
+import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
+import { createJobRunner } from "./worker/jobRunner.js";
+
+const config = loadConfig();
+if (!config.contractAbi) {
+  throw new Error("ABI del contratto mancante: esegui il deploy (npm run deploy:localhost in blockchain/)");
+}
+if (!config.workerPrivateKey && config.chainId !== 31337) {
+  throw new Error("WORKER_PRIVATE_KEY e' obbligatoria fuori dalla rete locale di prova");
+}
+
+const { client, db } = await connectToDatabase(config.mongoUri);
+const jobRepository = createJobRepository({ db });
+await jobRepository.ensureIndexes();
+
+const registryGateway = createRegistryGateway({
+  rpcUrl: config.rpcUrl,
+  chainId: config.chainId,
+  contractAddress: config.contractAddress,
+  abi: config.contractAbi,
+  privateKey: config.workerPrivateKey,
+});
+
+const runner = createJobRunner({
+  jobRepository,
+  baseDelayMs: config.worker.baseDelayMs,
+  handlers: {
+    [REGISTER_SESSION]: createRegisterSessionHandler({
+      registryGateway,
+      chainId: config.chainId,
+      contractAddress: config.contractAddress,
+    }),
+  },
+});
+
+runner.events.on("job:done", ({ job }) => console.log(`[worker] lavoro ${job._id} (${job.type}) completato`));
+runner.events.on("job:retry", ({ job, error, nextAttemptAt }) =>
+  console.warn(
+    `[worker] lavoro ${job._id} fallito (tentativo ${job.attempts}/${job.maxAttempts}): ${error}. ` +
+      `Nuovo tentativo dalle ${nextAttemptAt.toISOString()}`,
+  ),
+);
+runner.events.on("job:failed", ({ job, error }) =>
+  console.error(`[worker] lavoro ${job._id} fallito definitivamente: ${error}`),
+);
+
+let running = true;
+function stop() {
+  console.log("[worker] arresto richiesto, termino il lavoro in corso...");
+  running = false;
+}
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
+
+console.log(`[worker] avviato. Rete ${config.chainId}, contratto ${config.contractAddress}`);
+
+let lastStuckCheck = 0;
+while (running) {
+  try {
+    if (Date.now() - lastStuckCheck > config.worker.stuckAfterMs) {
+      const released = await jobRepository.releaseStuck(new Date(Date.now() - config.worker.stuckAfterMs));
+      if (released > 0) console.warn(`[worker] rimessi in coda ${released} lavori interrotti`);
+      lastStuckCheck = Date.now();
+    }
+
+    const worked = await runner.runOnce();
+    if (!worked) await sleep(config.worker.pollIntervalMs);
+  } catch (err) {
+    console.error("[worker] errore nel ciclo principale:", err.message);
+    await sleep(config.worker.pollIntervalMs);
+  }
+}
+
+await client.close();
+console.log("[worker] fermato.");
