@@ -1,0 +1,126 @@
+// Adattatore del modello linguistico: unico modulo che usa Gemini.
+// Applica le regole del progetto (documenti medici, nessuna conservazione, testo di esempio se il modello non è disponibile).
+import { GoogleGenAI } from "@google/genai";
+import { createRateLimiter } from "./rateLimiter.js";
+
+export const AI_SOURCE = {
+  GEMINI: "gemini",
+  MOCK: "finta",
+};
+
+const INVITATION_SCHEMA = {
+  type: "object",
+  properties: {
+    summary: { type: "string", description: "Riassunto del documento in due o tre frasi." },
+    subject: { type: "string", description: "Oggetto dell'e-mail di invito, massimo 80 caratteri." },
+    body: { type: "string", description: "Testo dell'e-mail di invito, cortese e breve." },
+  },
+  required: ["summary", "subject", "body"],
+};
+
+const SYSTEM_INSTRUCTION =
+  "Sei l'assistente di Unstamp, una web app per firmare documenti insieme. " +
+  "Scrivi in italiano, in modo chiaro e cortese. Non inventare dati che non ti vengono forniti. " +
+  "Non dare consigli legali o medici.";
+
+const MAX_DOCUMENT_CHARS = 8000;
+
+export function createAiAdapter({
+  apiKey,
+  model = "gemini-3.8-flash",
+  maxRequestsPerMinute = 10,
+  timeoutMs = 20_000,
+  client = null,
+  now = () => Date.now(),
+}) {
+  const rateLimiter = createRateLimiter({ maxPerMinute: maxRequestsPerMinute, now });
+
+  const geminiClient = client ?? (apiKey ? new GoogleGenAI({ apiKey }) : null);
+
+  async function askGeminiForJson({ prompt, schema }) {
+    const request = geminiClient.interactions.create({
+      model,
+      input: prompt,
+      system_instruction: SYSTEM_INSTRUCTION,
+      response_format: { type: "text", mime_type: "application/json", schema },
+      store: false,
+    });
+    const timeout = new Promise((resolve, reject) => {
+      setTimeout(() => reject(new Error("Gemini non ha risposto in tempo")), timeoutMs).unref();
+    });
+    const interaction = await Promise.race([request, timeout]);
+    return JSON.parse(interaction.output_text);
+  }
+
+  async function askOrFallback({ prompt, schema, isValid, buildMock }) {
+    const mock = (reason) => ({ ...buildMock(), source: AI_SOURCE.MOCK, mockReason: reason });
+
+    if (!geminiClient) return mock("chiave di Gemini non configurata");
+    if (!rateLimiter.tryAcquire()) return mock("limite di richieste al minuto raggiunto");
+
+    try {
+      const answer = await askGeminiForJson({ prompt, schema });
+      if (!isValid(answer)) return mock("risposta di Gemini incompleta");
+      return { ...answer, source: AI_SOURCE.GEMINI, mockReason: null };
+    } catch (err) {
+      console.warn(`[ai] Gemini non disponibile, uso la modalita' finta: ${err.message}`);
+      return mock("errore del servizio Gemini");
+    }
+  }
+
+  return {
+    isRealModeAvailable() {
+      return geminiClient !== null;
+    },
+
+    async draftInvitation({ title, description, documentText = "", isMedical = false, creatorName }) {
+      const prompt = buildInvitationPrompt({ title, description, documentText, isMedical, creatorName });
+      return askOrFallback({
+        prompt,
+        schema: INVITATION_SCHEMA,
+        isValid: (answer) =>
+          ["summary", "subject", "body"].every(
+            (field) => typeof answer?.[field] === "string" && answer[field].trim() !== "",
+          ),
+        buildMock: () => mockInvitation({ title, description, creatorName }),
+      });
+    },
+  };
+}
+
+export function buildInvitationPrompt({ title, description, documentText = "", isMedical = false, creatorName }) {
+  const lines = [
+    "Prepara l'invito a firmare un documento su Unstamp.",
+    `Chi invita: ${creatorName}`,
+    `Titolo: ${title}`,
+    `Descrizione: ${description}`,
+  ];
+
+  // Il contenuto dei documenti medici non viene mai inviato al modello.
+  if (isMedical) {
+    lines.push(
+      "Il documento e' di tipo medico e il suo contenuto non ti viene mostrato: " +
+        "basati solo su titolo e descrizione e non fare ipotesi sul contenuto.",
+    );
+  } else if (documentText.trim() !== "") {
+    lines.push("Testo del documento (puo' essere tagliato):", documentText.slice(0, MAX_DOCUMENT_CHARS));
+  }
+
+  lines.push(
+    "Rispondi con: un riassunto di due o tre frasi, l'oggetto dell'e-mail e il testo dell'e-mail. " +
+      "Nel testo spiega chi invita, di quale documento si tratta e che si firma dall'app.",
+  );
+  return lines.join("\n");
+}
+
+function mockInvitation({ title, description, creatorName }) {
+  return {
+    summary: `Documento "${title}". ${description}`.trim(),
+    subject: `Invito a firmare: ${title}`.slice(0, 80),
+    body:
+      `Buongiorno,\n\n${creatorName} ti invita a firmare il documento "${title}" su Unstamp.\n\n` +
+      `${description}\n\n` +
+      "Apri l'app per leggere il documento e accettare o rifiutare l'invito.\n\n" +
+      "Questo testo e' una bozza di esempio: puoi modificarlo prima dell'invio.",
+  };
+}

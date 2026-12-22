@@ -38,6 +38,12 @@ export function loadConfig(env = process.env) {
     contractAbi: deployment?.abi ?? null,
     workerPrivateKey: env.WORKER_PRIVATE_KEY || null,
 
+    ai: {
+      apiKey: env.GEMINI_API_KEY || null,
+      model: env.GEMINI_MODEL || "gemini-3.8-flash",
+      maxRequestsPerMinute: Number(env.AI_MAX_REQUESTS_PER_MINUTE || 10),
+    },
+
     worker: {
       pollIntervalMs: Number(env.WORKER_POLL_INTERVAL_MS ?? 2000),
       baseDelayMs: Number(env.WORKER_RETRY_BASE_DELAY_MS ?? 5000),
