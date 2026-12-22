@@ -1,0 +1,169 @@
+// Regole delle sessioni di firma: creazione, inviti, firme, annullamento, archivio.
+import { createHash, randomBytes } from "node:crypto";
+import { badRequest, HttpError } from "../errors.js";
+import { PARTICIPANT_STATUS, SESSION_STATUS } from "../repositories/sessionRepository.js";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const HASH_PATTERN = /^0x[0-9a-f]{64}$/;
+const MAX_TITLE_LENGTH = 120;
+const MAX_DESCRIPTION_LENGTH = 1000;
+const MAX_INVITEES = 10;
+
+const PDF_SIGNATURE = Buffer.from("%PDF-");
+
+export function computeDocumentHash(buffer) {
+  return "0x" + createHash("sha256").update(buffer).digest("hex");
+}
+
+export function toPublicSession(session) {
+  return {
+    id: String(session._id),
+    chainSessionId: session.chainSessionId,
+    title: session.title,
+    description: session.description,
+    isMedical: session.isMedical,
+    documentHash: session.documentHash,
+    fileName: session.fileName,
+    fileAvailable: session.fileId !== null,
+    status: session.status,
+    participants: session.participants.map((participant) => ({
+      email: participant.email,
+      role: participant.role,
+      status: participant.status,
+      walletAddress: participant.walletAddress,
+      signed: participant.signature !== null,
+      signedAt: participant.signedAt,
+    })),
+    registration: session.registration,
+    createdAt: session.createdAt,
+  };
+}
+
+export function createSessionService({ sessionRepository, fileStore }) {
+  function checkInvitees(invitees, creatorEmail) {
+    if (!Array.isArray(invitees) || invitees.length === 0) {
+      throw badRequest("Indica almeno un invitato");
+    }
+    if (invitees.length > MAX_INVITEES) {
+      throw badRequest(`Puoi invitare al massimo ${MAX_INVITEES} persone`);
+    }
+    const emails = [];
+    for (const invitee of invitees) {
+      if (typeof invitee !== "string" || !EMAIL_PATTERN.test(invitee.trim())) {
+        throw badRequest(`Indirizzo e-mail non valido: ${invitee}`);
+      }
+      const email = invitee.trim().toLowerCase();
+      if (email === creatorEmail) {
+        throw badRequest("Non puoi invitare te stesso: partecipi gia' come creatore");
+      }
+      if (emails.includes(email)) {
+        throw badRequest(`Hai indicato due volte ${email}`);
+      }
+      emails.push(email);
+    }
+    return emails;
+  }
+
+  async function findForParticipant(user, sessionId) {
+    const session = await sessionRepository.findById(sessionId);
+    const isParticipant = session?.participants.some((participant) => participant.email === user.email);
+    if (!isParticipant) {
+      throw new HttpError(404, "Sessione non trovata");
+    }
+    return session;
+  }
+
+  return {
+    async createSession(user, { title, description, isMedical, invitees, documentHash, file }) {
+      if (!user.walletAddress) {
+        throw new HttpError(409, "Collega il wallet prima di creare una sessione");
+      }
+
+      if (typeof title !== "string" || title.trim() === "") {
+        throw badRequest("Il titolo e' obbligatorio");
+      }
+      if (title.trim().length > MAX_TITLE_LENGTH) {
+        throw badRequest(`Il titolo puo' avere al massimo ${MAX_TITLE_LENGTH} caratteri`);
+      }
+      if (typeof description !== "string" || description.length > MAX_DESCRIPTION_LENGTH) {
+        throw badRequest(`La descrizione puo' avere al massimo ${MAX_DESCRIPTION_LENGTH} caratteri`);
+      }
+      const inviteeEmails = checkInvitees(invitees, user.email);
+
+      if (!file || file.buffer.length === 0) {
+        throw badRequest("Carica il documento in formato PDF");
+      }
+      if (!file.buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
+        throw badRequest("Il file caricato non e' un PDF");
+      }
+
+      if (typeof documentHash !== "string" || !HASH_PATTERN.test(documentHash.toLowerCase())) {
+        throw badRequest("documentHash deve essere l'impronta SHA-256 del documento (0x + 64 cifre)");
+      }
+      const computedHash = computeDocumentHash(file.buffer);
+      if (computedHash !== documentHash.toLowerCase()) {
+        throw badRequest("L'impronta inviata non corrisponde al file caricato");
+      }
+
+      const now = new Date();
+      const fileId = await fileStore.save(file.buffer);
+      try {
+        const session = await sessionRepository.create({
+          chainSessionId: "0x" + randomBytes(32).toString("hex"),
+          title: title.trim(),
+          description: description.trim(),
+          isMedical: isMedical === true,
+          documentHash: computedHash,
+          fileId,
+          fileName: String(file.name ?? "documento.pdf").slice(0, 200),
+          creatorId: user._id,
+          status: SESSION_STATUS.COLLECTING,
+          participants: [
+            {
+              email: user.email,
+              role: "creator",
+              status: PARTICIPANT_STATUS.ACCEPTED,
+              walletAddress: null,
+              signature: null,
+              signedAt: null,
+            },
+            ...inviteeEmails.map((email) => ({
+              email,
+              role: "invitee",
+              status: PARTICIPANT_STATUS.INVITED,
+              walletAddress: null,
+              signature: null,
+              signedAt: null,
+            })),
+          ],
+          registration: null,
+          createdAt: now,
+          updatedAt: now,
+        });
+        return { session: toPublicSession(session) };
+      } catch (err) {
+        await fileStore.remove(fileId);
+        throw err;
+      }
+    },
+
+    async listSessions(user) {
+      const sessions = await sessionRepository.findByParticipantEmail(user.email);
+      return { sessions: sessions.map(toPublicSession) };
+    },
+
+    async getSession(user, sessionId) {
+      const session = await findForParticipant(user, sessionId);
+      return { session: toPublicSession(session) };
+    },
+
+    async getDocument(user, sessionId) {
+      const session = await findForParticipant(user, sessionId);
+      const buffer = session.fileId ? await fileStore.read(session.fileId) : null;
+      if (!buffer) {
+        throw new HttpError(410, "Il documento non e' piu' sul server");
+      }
+      return { buffer, fileName: session.fileName };
+    },
+  };
+}

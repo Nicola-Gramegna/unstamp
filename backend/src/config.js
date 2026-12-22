@@ -38,6 +38,9 @@ export function loadConfig(env = process.env) {
     port: Number(env.API_PORT ?? 3000),
     authSecret,
 
+    uploadDir: env.UPLOAD_DIR || path.join(import.meta.dirname, "..", "uploads"),
+    maxUploadBytes: Number(env.MAX_UPLOAD_MB || 10) * 1024 * 1024,
+
     mongoUri: env.MONGO_URI ?? "mongodb://localhost:27017/unstamp",
 
     rpcUrl: env.RPC_URL ?? "http://localhost:8545",
