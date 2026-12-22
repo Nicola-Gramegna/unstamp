@@ -1,4 +1,5 @@
 // Configurazione letta dalle variabili d'ambiente, con valori predefiniti per lo sviluppo locale.
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -27,8 +28,15 @@ export function loadConfig(env = process.env) {
     );
   }
 
+  let authSecret = env.AUTH_SECRET;
+  if (!authSecret) {
+    authSecret = randomBytes(32).toString("hex");
+    console.warn("AUTH_SECRET non impostato: uso un segreto casuale valido fino al riavvio.");
+  }
+
   return {
     port: Number(env.API_PORT ?? 3000),
+    authSecret,
 
     mongoUri: env.MONGO_URI ?? "mongodb://localhost:27017/unstamp",
 

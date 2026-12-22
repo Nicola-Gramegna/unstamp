@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 import { getBytes, Wallet } from "ethers";
 import request from "supertest";
-import { createApp } from "../src/app.js";
 import { TEST_VECTOR } from "./fixtures/testVector.js";
+import { openTestApp } from "./helpers/testApp.js";
 
 const { sessionId, documentHash, chainId, contractAddress } = TEST_VECTOR.input;
-const app = createApp({ config: { chainId, contractAddress } });
+let testApp;
+let app;
+before(async () => {
+  testApp = await openTestApp();
+  app = testApp.app;
+});
+after(async () => {
+  await testApp.close();
+});
 
 const alice = Wallet.createRandom();
 const bob = Wallet.createRandom();

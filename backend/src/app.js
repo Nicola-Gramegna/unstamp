@@ -1,17 +1,30 @@
 // Costruisce l'applicazione Express a livelli (rotte/controller, servizi, repository) senza avviarla.
 import express from "express";
+import { createTokenService } from "./auth/tokens.js";
+import { createAuthController } from "./controllers/authController.js";
 import { createSignatureController } from "./controllers/signatureController.js";
 import { HttpError } from "./errors.js";
+import { createRequireAuth } from "./middleware/requireAuth.js";
+import { createUserRepository } from "./repositories/userRepository.js";
+import { createAuthRoutes } from "./routes/authRoutes.js";
 import { createSignatureRoutes } from "./routes/signatureRoutes.js";
+import { createAuthService } from "./services/authService.js";
 import { createSignatureService } from "./services/signatureService.js";
 
-export function createApp({ config }) {
+export async function createApp({ config, db }) {
+  const userRepository = createUserRepository({ db });
+  await userRepository.ensureIndexes();
+
+  const tokenService = createTokenService({ secret: config.authSecret });
+  const authService = createAuthService({ userRepository, tokenService });
   const signatureService = createSignatureService({
     chainId: config.chainId,
     contractAddress: config.contractAddress,
   });
 
+  const authController = createAuthController({ authService });
   const signatureController = createSignatureController({ signatureService });
+  const requireAuth = createRequireAuth({ tokenService, userRepository });
 
   const app = express();
   app.use(express.json());
@@ -24,6 +37,8 @@ export function createApp({ config }) {
     res.json({ chainId: config.chainId, contractAddress: config.contractAddress });
   });
 
+  app.use("/api/auth", createAuthRoutes({ authController }));
+  app.get("/api/me", requireAuth, authController.me);
   app.use("/api/signatures", createSignatureRoutes({ signatureController }));
 
   app.use((req, res) => {
