@@ -8,6 +8,7 @@ import { createSignatureController } from "./controllers/signatureController.js"
 import { createWalletController } from "./controllers/walletController.js";
 import { HttpError } from "./errors.js";
 import { createRequireAuth } from "./middleware/requireAuth.js";
+import { createJobRepository } from "./repositories/jobRepository.js";
 import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createUserRepository } from "./repositories/userRepository.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
@@ -25,12 +26,20 @@ export async function createApp({ config, db }) {
   await userRepository.ensureIndexes();
   const sessionRepository = createSessionRepository({ db });
   await sessionRepository.ensureIndexes();
+  const jobRepository = createJobRepository({ db });
+  await jobRepository.ensureIndexes();
   const fileStore = createFileStore({ directory: config.uploadDir });
 
   const tokenService = createTokenService({ secret: config.authSecret });
   const authService = createAuthService({ userRepository, tokenService });
   const walletService = createWalletService({ userRepository });
-  const sessionService = createSessionService({ sessionRepository, fileStore });
+  const sessionService = createSessionService({
+    sessionRepository,
+    jobRepository,
+    fileStore,
+    chainId: config.chainId,
+    contractAddress: config.contractAddress,
+  });
   const signatureService = createSignatureService({
     chainId: config.chainId,
     contractAddress: config.contractAddress,

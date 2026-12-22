@@ -37,5 +37,50 @@ export function createSessionRepository({ db }) {
     findByParticipantEmail(email) {
       return sessions.find({ "participants.email": email }).sort({ createdAt: -1 }).toArray();
     },
+
+    setParticipantStatus(id, email, fromStatus, toStatus, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        {
+          _id: id,
+          status: SESSION_STATUS.COLLECTING,
+          participants: { $elemMatch: { email, status: fromStatus } },
+        },
+        { $set: { "participants.$.status": toStatus, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    recordSignature(id, email, { walletAddress, signature }, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        {
+          _id: id,
+          status: SESSION_STATUS.COLLECTING,
+          participants: {
+            $elemMatch: { email, status: PARTICIPANT_STATUS.ACCEPTED, signature: null },
+          },
+        },
+        {
+          $set: {
+            "participants.$.walletAddress": walletAddress,
+            "participants.$.signature": signature,
+            "participants.$.signedAt": now,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: "after" },
+      );
+    },
+
+    markQueued(id, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { _id: id, status: SESSION_STATUS.COLLECTING },
+        { $set: { status: SESSION_STATUS.QUEUED, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    async setJobId(id, jobId) {
+      await sessions.updateOne({ _id: id }, { $set: { jobId } });
+    },
   };
 }

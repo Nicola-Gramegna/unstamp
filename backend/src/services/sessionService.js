@@ -1,7 +1,10 @@
 // Regole delle sessioni di firma: creazione, inviti, firme, annullamento, archivio.
 import { createHash, randomBytes } from "node:crypto";
+import { isHexString } from "ethers";
+import { ACTIONS, buildMessageHash, recoverSigner } from "../blockchain/messages.js";
 import { badRequest, HttpError } from "../errors.js";
 import { PARTICIPANT_STATUS, SESSION_STATUS } from "../repositories/sessionRepository.js";
+import { REGISTER_SESSION } from "../worker/handlers/registerSession.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HASH_PATTERN = /^0x[0-9a-f]{64}$/;
@@ -39,7 +42,7 @@ export function toPublicSession(session) {
   };
 }
 
-export function createSessionService({ sessionRepository, fileStore }) {
+export function createSessionService({ sessionRepository, jobRepository, fileStore, chainId, contractAddress }) {
   function checkInvitees(invitees, creatorEmail) {
     if (!Array.isArray(invitees) || invitees.length === 0) {
       throw badRequest("Indica almeno un invitato");
@@ -71,6 +74,35 @@ export function createSessionService({ sessionRepository, fileStore }) {
       throw new HttpError(404, "Sessione non trovata");
     }
     return session;
+  }
+
+  function participantOf(session, user) {
+    return session.participants.find((participant) => participant.email === user.email);
+  }
+
+  function changedMeanwhile() {
+    return new HttpError(409, "La sessione e' cambiata nel frattempo: ricarica la pagina e riprova");
+  }
+
+  async function queueRegistrationIfComplete(session) {
+    const everyoneSigned = session.participants.every((participant) => participant.signature !== null);
+    if (!everyoneSigned) return session;
+
+    // markQueued riesce una sola volta, anche con due firme contemporanee.
+    const queued = await sessionRepository.markQueued(session._id);
+    if (!queued) return session;
+
+    const job = await jobRepository.enqueue({
+      type: REGISTER_SESSION,
+      payload: {
+        sessionId: queued.chainSessionId,
+        documentHash: queued.documentHash,
+        signers: queued.participants.map((participant) => participant.walletAddress),
+        signatures: queued.participants.map((participant) => participant.signature),
+      },
+    });
+    await sessionRepository.setJobId(queued._id, job._id);
+    return queued;
   }
 
   return {
@@ -145,6 +177,71 @@ export function createSessionService({ sessionRepository, fileStore }) {
         await fileStore.remove(fileId);
         throw err;
       }
+    },
+
+    async acceptInvitation(user, sessionId) {
+      const session = await findForParticipant(user, sessionId);
+      if (session.status !== SESSION_STATUS.COLLECTING) {
+        throw new HttpError(409, "La sessione non accetta piu' risposte agli inviti");
+      }
+      if (participantOf(session, user).status !== PARTICIPANT_STATUS.INVITED) {
+        throw new HttpError(409, "Hai gia' risposto a questo invito");
+      }
+
+      const updated = await sessionRepository.setParticipantStatus(
+        session._id,
+        user.email,
+        PARTICIPANT_STATUS.INVITED,
+        PARTICIPANT_STATUS.ACCEPTED,
+      );
+      if (!updated) throw changedMeanwhile();
+      return { session: toPublicSession(updated) };
+    },
+
+    async signSession(user, sessionId, { signature }) {
+      const session = await findForParticipant(user, sessionId);
+      const participant = participantOf(session, user);
+
+      if (session.status !== SESSION_STATUS.COLLECTING) {
+        throw new HttpError(409, "La sessione non accetta piu' firme");
+      }
+      if (participant.status !== PARTICIPANT_STATUS.ACCEPTED) {
+        throw new HttpError(409, "Accetta l'invito prima di firmare");
+      }
+      if (participant.signature !== null) {
+        throw new HttpError(409, "Hai gia' firmato questo documento");
+      }
+      if (!user.walletAddress) {
+        throw new HttpError(409, "Collega il wallet prima di firmare");
+      }
+      if (!isHexString(signature, 65)) {
+        throw badRequest("signature deve essere un valore esadecimale di 65 byte");
+      }
+
+      const messageHash = buildMessageHash({
+        action: ACTIONS.SIGN,
+        sessionId: session.chainSessionId,
+        documentHash: session.documentHash,
+        chainId,
+        contractAddress,
+      });
+      let recovered;
+      try {
+        recovered = recoverSigner(messageHash, signature);
+      } catch {
+        recovered = null;
+      }
+      if (recovered !== user.walletAddress) {
+        throw badRequest("La firma non e' stata fatta con il tuo wallet per questo documento");
+      }
+
+      const signed = await sessionRepository.recordSignature(session._id, user.email, {
+        walletAddress: user.walletAddress,
+        signature,
+      });
+      if (!signed) throw changedMeanwhile();
+      const latest = await queueRegistrationIfComplete(signed);
+      return { session: toPublicSession(latest) };
     },
 
     async listSessions(user) {

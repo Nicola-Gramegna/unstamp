@@ -32,6 +32,15 @@ export function createSessionController({ sessionService }) {
       res.json(await sessionService.getSession(req.user, req.params.id));
     },
 
+    async accept(req, res) {
+      res.json(await sessionService.acceptInvitation(req.user, req.params.id));
+    },
+
+    async sign(req, res) {
+      const { signature } = req.body ?? {};
+      res.json(await sessionService.signSession(req.user, req.params.id, { signature }));
+    },
+
     async document(req, res) {
       const { buffer } = await sessionService.getDocument(req.user, req.params.id);
       res.type("application/pdf").send(buffer);
