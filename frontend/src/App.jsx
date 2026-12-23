@@ -1,18 +1,39 @@
 // Rotte del client web.
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import Layout from "./components/Layout.jsx";
+import RequireAuth from "./components/RequireAuth.jsx";
+import { AuthProvider } from "./lib/auth.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import NewSessionPage from "./pages/NewSessionPage.jsx";
+import RegisterPage from "./pages/RegisterPage.jsx";
+import SessionPage from "./pages/SessionPage.jsx";
+import SessionsPage from "./pages/SessionsPage.jsx";
 import SignDemoPage from "./pages/SignDemoPage.jsx";
+import VerifyPage from "./pages/VerifyPage.jsx";
+import WalletPage from "./pages/WalletPage.jsx";
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-3xl px-4 py-4">
-          <h1 className="text-xl font-semibold">Unstamp</h1>
-          <p className="text-sm text-slate-500">Firma insieme, senza timbri.</p>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-4 py-8">
-        <SignDemoPage />
-      </main>
-    </div>
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/registrazione" element={<RegisterPage />} />
+            <Route path="/verifica" element={<VerifyPage />} />
+            <Route path="/prova-firma" element={<SignDemoPage />} />
+
+            <Route element={<RequireAuth />}>
+              <Route path="/wallet" element={<WalletPage />} />
+              <Route path="/sessioni" element={<SessionsPage />} />
+              <Route path="/sessioni/nuova" element={<NewSessionPage />} />
+              <Route path="/sessioni/:id" element={<SessionPage />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/sessioni" replace />} />
+          </Route>
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

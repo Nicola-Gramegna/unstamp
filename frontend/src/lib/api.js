@@ -1,23 +1,105 @@
 // Unico modulo del client web che chiama l'API.
-async function request(path, options = {}) {
+const TOKEN_KEY = "unstamp.token";
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function send(path, { method = "GET", body } = {}) {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
+
   const response = await fetch(`/api${path}`, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
+    method,
+    headers,
+    body: body === undefined || isForm ? body : JSON.stringify(body),
   });
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.error ?? `Errore ${response.status}`);
+    const data = await response.json().catch(() => ({}));
+    const error = new Error(data.error ?? `Errore ${response.status}`);
+    error.status = response.status;
+    throw error;
   }
-  return data;
+  return response;
+}
+
+async function request(path, options) {
+  const response = await send(path, options);
+  return response.json();
 }
 
 export function getConfig() {
   return request("/config");
 }
 
+export function register({ email, password, name, profileType }) {
+  return request("/auth/register", { method: "POST", body: { email, password, name, profileType } });
+}
+
+export function login({ email, password }) {
+  return request("/auth/login", { method: "POST", body: { email, password } });
+}
+
+export function getMe() {
+  return request("/me");
+}
+
+export function requestWalletChallenge(address) {
+  return request("/wallet/challenge", { method: "POST", body: { address } });
+}
+
+export function linkWallet({ address, signature }) {
+  return request("/wallet/link", { method: "POST", body: { address, signature } });
+}
+
+export function createSession({ title, description, isMedical, invitees, documentHash, file }) {
+  const form = new FormData();
+  form.append("title", title);
+  form.append("description", description);
+  form.append("isMedical", String(isMedical));
+  form.append("invitees", JSON.stringify(invitees));
+  form.append("documentHash", documentHash);
+  form.append("document", file);
+  return request("/sessions", { method: "POST", body: form });
+}
+
+export function listSessions() {
+  return request("/sessions");
+}
+
+export function getSession(id) {
+  return request(`/sessions/${id}`);
+}
+
+export async function getSessionDocument(id) {
+  const response = await send(`/sessions/${id}/document`);
+  return response.blob();
+}
+
+export function acceptInvitation(id) {
+  return request(`/sessions/${id}/accept`, { method: "POST" });
+}
+
+export function signSession(id, signature) {
+  return request(`/sessions/${id}/sign`, { method: "POST", body: { signature } });
+}
+
+export function verifyDocument(documentHash) {
+  return request(`/verify/${documentHash}`);
+}
+
 export function verifySignature({ sessionId, documentHash, address, signature }) {
   return request("/signatures/verify", {
     method: "POST",
-    body: JSON.stringify({ sessionId, documentHash, address, signature }),
+    body: { sessionId, documentHash, address, signature },
   });
 }

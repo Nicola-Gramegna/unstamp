@@ -14,6 +14,19 @@ export async function connectWallet() {
   return signer.getAddress();
 }
 
+export async function signText(text) {
+  const provider = new BrowserProvider(window.ethereum);
+  const signer = await provider.getSigner();
+  return signer.signMessage(text);
+}
+
+export function readableWalletError(err) {
+  if (err?.code === "ACTION_REJECTED") {
+    return "Hai annullato la richiesta in MetaMask.";
+  }
+  return err?.message ?? "Errore sconosciuto";
+}
+
 // Si firmano i 32 byte dell'hash, come si aspetta il contratto.
 export async function signMessageHash(messageHash) {
   const provider = new BrowserProvider(window.ethereum);

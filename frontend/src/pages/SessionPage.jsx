@@ -1,0 +1,242 @@
+// Pagina della sessione: documento, partecipanti, firma, cronologia e revoca.
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+import { Alert, Button, Card, Row } from "../components/ui.jsx";
+import * as api from "../lib/api.js";
+import { useAuth } from "../lib/auth.jsx";
+import { hashFile } from "../lib/hash.js";
+import { formatDateTime, PARTICIPANT_STATUS_LABELS, SESSION_STATUS_LABELS } from "../lib/labels.js";
+import { buildMessageHash } from "../lib/messages.js";
+import { connectWallet, isWalletAvailable, readableWalletError, signMessageHash } from "../lib/wallet.js";
+
+export default function SessionPage() {
+  const { id } = useParams();
+  const { user } = useAuth();
+  const [session, setSession] = useState(null);
+  const [config, setConfig] = useState(null);
+  const [pdf, setPdf] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const loadSession = useCallback(async () => {
+    const data = await api.getSession(id);
+    setSession(data.session);
+  }, [id]);
+
+  useEffect(() => {
+    Promise.all([loadSession(), api.getConfig().then(setConfig)]).catch((err) => setError(err.message));
+  }, [loadSession]);
+
+  const documentHash = session?.documentHash;
+  const fileAvailable = session?.fileAvailable;
+  useEffect(() => {
+    if (!documentHash || !fileAvailable) return undefined;
+    let url = null;
+    let cancelled = false;
+    api
+      .getSessionDocument(id)
+      .then(async (blob) => {
+        const hashMatches = (await hashFile(blob)) === documentHash;
+        if (cancelled) return;
+        url = URL.createObjectURL(blob);
+        setPdf({ url, hashMatches });
+      })
+      .catch((err) => setError(err.message));
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [id, documentHash, fileAvailable]);
+
+  const status = session?.status;
+  useEffect(() => {
+    if (status !== "queued") return undefined;
+    const timer = setInterval(() => loadSession().catch(() => {}), 3000);
+    return () => clearInterval(timer);
+  }, [status, loadSession]);
+
+  if (!session) {
+    return error ? <Alert>{error}</Alert> : <p className="text-sm text-slate-500">Caricamento…</p>;
+  }
+
+  const me = session.participants.find((participant) => participant.email === user.email);
+  const collecting = session.status === "collecting";
+  const canAccept = collecting && me.status === "invited";
+  const canSign = collecting && me.status === "accepted" && !me.signed;
+
+  const messageHash = config
+    ? buildMessageHash({
+        action: "SIGN",
+        sessionId: session.chainSessionId,
+        documentHash: session.documentHash,
+        chainId: config.chainId,
+        contractAddress: config.contractAddress,
+      })
+    : "";
+
+  async function handleAccept() {
+    setError("");
+    setBusy(true);
+    try {
+      const data = await api.acceptInvitation(id);
+      setSession(data.session);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSign() {
+    setError("");
+    setBusy(true);
+    try {
+      const address = await connectWallet();
+      if (address !== user.walletAddress) {
+        throw new Error(
+          `In MetaMask è selezionato un altro account (${address}). Seleziona quello collegato al tuo profilo: ${user.walletAddress}`,
+        );
+      }
+      const signature = await signMessageHash(messageHash);
+      const data = await api.signSession(id, signature);
+      setSession(data.session);
+    } catch (err) {
+      setError(readableWalletError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div>
+        <Link to="/sessioni" className="text-sm underline">
+          ← Le mie sessioni
+        </Link>
+        <h2 className="mt-2 text-lg font-semibold">{session.title}</h2>
+        {session.description && <p className="text-sm text-slate-600">{session.description}</p>}
+      </div>
+
+      {session.status === "registered" && (
+        <Alert kind="success">
+          Hanno firmato tutti e la sessione è registrata sulla blockchain. Chiunque abbia il PDF può
+          controllarlo nella pagina{" "}
+          <Link to="/verifica" className="underline">
+            Verifica un documento
+          </Link>
+          .
+        </Alert>
+      )}
+      {session.status === "queued" && (
+        <Alert kind="info">
+          Hanno firmato tutti. La registrazione sulla blockchain è in corso: la pagina si aggiorna da sola.
+        </Alert>
+      )}
+      {session.status === "failed" && (
+        <Alert>La registrazione sulla blockchain non è riuscita: {session.registrationError}</Alert>
+      )}
+
+      <Card title="Dati della sessione">
+        <dl className="space-y-1 text-sm">
+          <Row label="Stato" value={SESSION_STATUS_LABELS[session.status]} />
+          <Row label="Creata il" value={formatDateTime(session.createdAt)} />
+          <Row label="File" value={session.fileName} />
+          <Row label="Documento medico" value={session.isMedical ? "sì" : "no"} />
+          <Row label="Impronta del documento (SHA-256)" value={session.documentHash} />
+          <Row label="Id della sessione sulla blockchain" value={session.chainSessionId} />
+          {session.registration && (
+            <>
+              <Row label="Registrata il" value={formatDateTime(session.registration.completedAt)} />
+              <Row label="Transazione" value={session.registration.txHash ?? "non disponibile"} />
+              <Row label="Blocco" value={String(session.registration.blockNumber ?? "non disponibile")} />
+              <Row label="Contratto" value={session.registration.contractAddress} />
+            </>
+          )}
+        </dl>
+      </Card>
+
+      <Card title="Partecipanti">
+        <ul className="space-y-2 text-sm">
+          {session.participants.map((participant) => (
+            <li key={participant.email}>
+              <span className="font-medium">{participant.email}</span>
+              {participant.role === "creator" && <span className="text-slate-500"> (creatore)</span>}
+              {participant.email === user.email && <span className="text-slate-500"> (tu)</span>}
+              <span className="block text-slate-600">
+                {participant.signed
+                  ? `Ha firmato il ${formatDateTime(participant.signedAt)}`
+                  : PARTICIPANT_STATUS_LABELS[participant.status]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Card title="Documento">
+        {!session.fileAvailable && (
+          <p className="text-sm text-slate-600">Il documento non è più conservato sul server.</p>
+        )}
+        {session.fileAvailable && !pdf && <p className="text-sm text-slate-500">Caricamento del PDF…</p>}
+        {pdf && (
+          <div className="space-y-3">
+            {pdf.hashMatches ? (
+              <Alert kind="success">
+                L'impronta del file che stai leggendo corrisponde a quella della sessione.
+              </Alert>
+            ) : (
+              <Alert>Attenzione: il file ricevuto NON corrisponde all'impronta della sessione. Non firmare.</Alert>
+            )}
+            <iframe title="Documento da firmare" src={pdf.url} className="h-[32rem] w-full rounded border" />
+            <a href={pdf.url} download={session.fileName} className="text-sm underline">
+              Scarica il PDF
+            </a>
+          </div>
+        )}
+      </Card>
+
+      {canAccept && (
+        <Card title="Invito">
+          <p className="mb-3 text-sm">Sei stato invitato a firmare questo documento.</p>
+          <Button onClick={handleAccept} disabled={busy}>
+            Accetta l'invito
+          </Button>
+        </Card>
+      )}
+
+      {canSign && (
+        <Card title="Firma">
+          <p className="text-sm">
+            Leggi il documento qui sopra. Firmando approvi esattamente questi dati. Firmare è gratuito: non
+            parte nessuna transazione.
+          </p>
+          <dl className="my-3 space-y-1 text-sm">
+            <Row label="Azione" value="SIGN (approvo il documento)" />
+            <Row label="Sessione" value={session.chainSessionId} />
+            <Row label="Impronta del documento" value={session.documentHash} />
+            <Row label="Rete (chainId)" value={config ? String(config.chainId) : "…"} />
+            <Row label="Contratto" value={config?.contractAddress ?? "…"} />
+            <Row label="Messaggio che vedrai in MetaMask" value={messageHash || "…"} />
+            <Row label="Il tuo wallet" value={user.walletAddress} />
+          </dl>
+          {!isWalletAvailable() && (
+            <Alert kind="warning">MetaMask non trovato. Installa l'estensione e ricarica la pagina.</Alert>
+          )}
+          <Button
+            variant="confirm"
+            onClick={handleSign}
+            disabled={busy || !messageHash || !isWalletAvailable() || (pdf && !pdf.hashMatches)}
+            className="mt-3"
+          >
+            Firma con MetaMask
+          </Button>
+        </Card>
+      )}
+
+      {collecting && me.signed && (
+        <Alert kind="info">Hai firmato. Si aspettano le firme degli altri partecipanti.</Alert>
+      )}
+
+      {error && <Alert>{error}</Alert>}
+    </div>
+  );
+}
