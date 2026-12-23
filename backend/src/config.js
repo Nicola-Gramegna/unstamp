@@ -43,6 +43,13 @@ export function loadConfig(env = process.env) {
 
     mongoUri: env.MONGO_URI ?? "mongodb://localhost:27017/unstamp",
 
+    mail: {
+      host: env.SMTP_HOST || "localhost",
+      port: Number(env.SMTP_PORT || 1025),
+      from: env.MAIL_FROM || "Unstamp <noreply@unstamp.local>",
+    },
+    webBaseUrl: env.WEB_BASE_URL || "http://localhost:5173",
+
     rpcUrl: env.RPC_URL ?? "http://localhost:8545",
     chainId: Number(env.CHAIN_ID ?? 31337),
     contractAddress,
