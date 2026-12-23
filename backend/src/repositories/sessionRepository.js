@@ -38,6 +38,10 @@ export function createSessionRepository({ db }) {
       return sessions.find({ "participants.email": email }).sort({ createdAt: -1 }).toArray();
     },
 
+    countRegisteredByDocumentHash(documentHash) {
+      return sessions.countDocuments({ documentHash, status: SESSION_STATUS.REGISTERED });
+    },
+
     setParticipantStatus(id, email, fromStatus, toStatus, now = new Date()) {
       return sessions.findOneAndUpdate(
         {

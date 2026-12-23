@@ -47,6 +47,12 @@ export function createRegistryGateway({ rpcUrl, chainId, contractAddress, abi, p
       }
     },
 
+    async findRegistrationsByDocumentHash(documentHash) {
+      const filter = readContract.filters.SessionCompleted(null, documentHash);
+      const logs = await readContract.queryFilter(filter);
+      return logs.map((log) => ({ sessionId: log.args.sessionId, txHash: log.transactionHash }));
+    },
+
     async getRecord(sessionId) {
       const record = await readContract.getRecord(sessionId);
       return {

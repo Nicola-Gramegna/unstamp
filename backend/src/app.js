@@ -5,6 +5,7 @@ import { createTokenService } from "./auth/tokens.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createSessionController } from "./controllers/sessionController.js";
 import { createSignatureController } from "./controllers/signatureController.js";
+import { createVerificationController } from "./controllers/verificationController.js";
 import { createWalletController } from "./controllers/walletController.js";
 import { HttpError } from "./errors.js";
 import { createRequireAuth } from "./middleware/requireAuth.js";
@@ -14,14 +15,16 @@ import { createUserRepository } from "./repositories/userRepository.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
 import { createSessionRoutes } from "./routes/sessionRoutes.js";
 import { createSignatureRoutes } from "./routes/signatureRoutes.js";
+import { createVerificationRoutes } from "./routes/verificationRoutes.js";
 import { createWalletRoutes } from "./routes/walletRoutes.js";
 import { createAuthService } from "./services/authService.js";
 import { createSessionService } from "./services/sessionService.js";
 import { createSignatureService } from "./services/signatureService.js";
+import { createVerificationService } from "./services/verificationService.js";
 import { createWalletService } from "./services/walletService.js";
 import { createFileStore } from "./storage/fileStore.js";
 
-export async function createApp({ config, db }) {
+export async function createApp({ config, db, registryGateway = null }) {
   const userRepository = createUserRepository({ db });
   await userRepository.ensureIndexes();
   const sessionRepository = createSessionRepository({ db });
@@ -40,6 +43,12 @@ export async function createApp({ config, db }) {
     chainId: config.chainId,
     contractAddress: config.contractAddress,
   });
+  const verificationService = createVerificationService({
+    registryGateway,
+    sessionRepository,
+    chainId: config.chainId,
+    contractAddress: config.contractAddress,
+  });
   const signatureService = createSignatureService({
     chainId: config.chainId,
     contractAddress: config.contractAddress,
@@ -49,6 +58,7 @@ export async function createApp({ config, db }) {
   const walletController = createWalletController({ walletService });
   const sessionController = createSessionController({ sessionService });
   const signatureController = createSignatureController({ signatureService });
+  const verificationController = createVerificationController({ verificationService });
   const requireAuth = createRequireAuth({ tokenService, userRepository });
 
   const app = express();
@@ -69,6 +79,7 @@ export async function createApp({ config, db }) {
     "/api/sessions",
     createSessionRoutes({ sessionController, requireAuth, maxUploadBytes: config.maxUploadBytes }),
   );
+  app.use("/api/verify", createVerificationRoutes({ verificationController }));
   app.use("/api/signatures", createSignatureRoutes({ signatureController }));
 
   app.use((req, res) => {
