@@ -38,6 +38,7 @@ export function toPublicSession(session) {
       signedAt: participant.signedAt,
     })),
     registration: session.registration,
+    registrationError: session.registrationError ?? null,
     createdAt: session.createdAt,
   };
 }

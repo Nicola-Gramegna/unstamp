@@ -82,5 +82,19 @@ export function createSessionRepository({ db }) {
     async setJobId(id, jobId) {
       await sessions.updateOne({ _id: id }, { $set: { jobId } });
     },
+
+    async markRegistered(chainSessionId, registration, now = new Date()) {
+      await sessions.updateOne(
+        { chainSessionId, status: SESSION_STATUS.QUEUED },
+        { $set: { status: SESSION_STATUS.REGISTERED, registration, updatedAt: now } },
+      );
+    },
+
+    async markRegistrationFailed(chainSessionId, registrationError, now = new Date()) {
+      await sessions.updateOne(
+        { chainSessionId, status: SESSION_STATUS.QUEUED },
+        { $set: { status: SESSION_STATUS.FAILED, registrationError, updatedAt: now } },
+      );
+    },
   };
 }

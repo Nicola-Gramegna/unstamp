@@ -4,8 +4,10 @@ import { createRegistryGateway } from "./blockchain/registryGateway.js";
 import { loadConfig } from "./config.js";
 import { connectToDatabase } from "./db/mongo.js";
 import { createJobRepository } from "./repositories/jobRepository.js";
+import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
 import { createJobRunner } from "./worker/jobRunner.js";
+import { attachSessionUpdater } from "./worker/sessionUpdater.js";
 
 const config = loadConfig();
 if (!config.contractAbi) {
@@ -18,6 +20,8 @@ if (!config.workerPrivateKey && config.chainId !== 31337) {
 const { client, db } = await connectToDatabase(config.mongoUri);
 const jobRepository = createJobRepository({ db });
 await jobRepository.ensureIndexes();
+const sessionRepository = createSessionRepository({ db });
+await sessionRepository.ensureIndexes();
 
 const registryGateway = createRegistryGateway({
   rpcUrl: config.rpcUrl,
@@ -39,6 +43,7 @@ const runner = createJobRunner({
   },
 });
 
+attachSessionUpdater({ events: runner.events, sessionRepository });
 runner.events.on("job:done", ({ job }) => console.log(`[worker] lavoro ${job._id} (${job.type}) completato`));
 runner.events.on("job:retry", ({ job, error, nextAttemptAt }) =>
   console.warn(
