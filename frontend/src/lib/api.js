@@ -133,6 +133,10 @@ export function markAllNotificationsRead() {
   return request("/notifications/read-all", { method: "POST" });
 }
 
+export function getPublicStatus(chainSessionId) {
+  return request(`/verify/session/${chainSessionId}`);
+}
+
 export function verifyDocument(documentHash) {
   return request(`/verify/${documentHash}`);
 }

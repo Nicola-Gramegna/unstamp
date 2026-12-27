@@ -7,6 +7,7 @@ import { NotificationsProvider } from "./lib/notifications.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NewSessionPage from "./pages/NewSessionPage.jsx";
 import NotificationsPage from "./pages/NotificationsPage.jsx";
+import PublicStatusPage from "./pages/PublicStatusPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import SessionPage from "./pages/SessionPage.jsx";
 import SessionsPage from "./pages/SessionsPage.jsx";
@@ -24,6 +25,7 @@ export default function App() {
               <Route path="/login" element={<LoginPage />} />
               <Route path="/registrazione" element={<RegisterPage />} />
               <Route path="/verifica" element={<VerifyPage />} />
+              <Route path="/verifica/:chainSessionId" element={<PublicStatusPage />} />
               <Route path="/prova-firma" element={<SignDemoPage />} />
 
               <Route element={<RequireAuth />}>

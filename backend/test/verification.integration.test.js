@@ -117,6 +117,49 @@ describe("verifica pubblica di un documento", () => {
     assert.equal(body.missingFromChain, true);
   });
 
+  describe("stato pubblico di una sessione (pagina del QR)", () => {
+    it("mostra stato, data, impronta e firmatari abbreviati, senza login", async () => {
+      const documentHash = randomDocumentHash();
+      const { sessionId } = await registerOnChain(documentHash, [alice, bob]);
+
+      const { body } = await request(app).get(`/api/verify/session/${sessionId}`).expect(200);
+
+      assert.equal(body.registered, true);
+      assert.equal(body.status, "completed");
+      assert.equal(body.documentHash, documentHash);
+      assert.equal(body.contractAddress, chain.contractAddress);
+      assert.deepEqual(body.signers, [shortAddress(alice.address), shortAddress(bob.address)]);
+      assert.ok(Date.parse(body.completedAt) > Date.parse("2020-01-01"));
+      assert.ok(!JSON.stringify(body).includes(alice.address));
+    });
+
+    it("una sessione mai registrata non risulta", async () => {
+      const unknown = hexlify(randomBytes(32));
+      const { body } = await request(app).get(`/api/verify/session/${unknown}`).expect(200);
+      assert.equal(body.registered, false);
+      assert.equal(body.missingFromChain, false);
+      assert.equal("documentHash" in body, false);
+    });
+
+    it("segnala se il database ricorda la sessione ma la blockchain no", async () => {
+      const chainSessionId = hexlify(randomBytes(32));
+      await testApp.db.collection("sessions").insertOne({
+        chainSessionId,
+        documentHash: randomDocumentHash(),
+        status: "registered",
+        participants: [],
+      });
+      const { body } = await request(app).get(`/api/verify/session/${chainSessionId}`).expect(200);
+      assert.equal(body.registered, false);
+      assert.equal(body.missingFromChain, true);
+    });
+
+    it("risponde 400 se l'id e' scritto male", async () => {
+      await request(app).get("/api/verify/session/0x1234").expect(400);
+      await request(app).get("/api/verify/session/ciao").expect(400);
+    });
+  });
+
   it("risponde 400 se l'impronta e' scritta male", async () => {
     await request(app).get("/api/verify/0x1234").expect(400);
     await request(app).get("/api/verify/ciao").expect(400);

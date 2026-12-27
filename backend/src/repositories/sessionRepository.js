@@ -45,6 +45,10 @@ export function createSessionRepository({ db }) {
       return sessions.countDocuments({ documentHash, status: SESSION_STATUS.REGISTERED });
     },
 
+    countRegisteredByChainSessionId(chainSessionId) {
+      return sessions.countDocuments({ chainSessionId, status: SESSION_STATUS.REGISTERED });
+    },
+
     setParticipantStatus(id, email, fromStatus, toStatus, now = new Date()) {
       return sessions.findOneAndUpdate(
         {

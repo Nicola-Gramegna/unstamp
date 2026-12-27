@@ -138,12 +138,12 @@ export default function SessionPage() {
 
       {session.status === "registered" && (
         <Alert kind="success">
-          Hanno firmato tutti e la sessione è registrata sulla blockchain. Chiunque abbia il PDF può
-          controllarlo nella pagina{" "}
-          <Link to="/verifica" className="underline">
-            Verifica un documento
-          </Link>
-          .
+          Hanno firmato tutti e la sessione è registrata sulla blockchain. Chiunque può vederne lo stato
+          nella{" "}
+          <Link to={`/verifica/${session.chainSessionId}`} className="underline">
+            pagina pubblica della registrazione
+          </Link>{" "}
+          (la stessa del codice QR), e chi ha il PDF può controllarlo lì.
         </Alert>
       )}
       {session.status === "registered" && !session.finalizedAt && (
