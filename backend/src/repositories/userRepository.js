@@ -41,6 +41,21 @@ export function createUserRepository({ db }) {
       return users.findOne({ walletAddress });
     },
 
+    async setVerification(id, verification) {
+      await users.updateOne(
+        { _id: id },
+        { $set: { verified: verification.status === "verified", verification } },
+      );
+    },
+
+    async findVerifiedEmails(emails) {
+      const found = await users
+        .find({ email: { $in: emails }, verified: true })
+        .project({ email: 1 })
+        .toArray();
+      return found.map((user) => user.email);
+    },
+
     async setWalletNonce(id, walletNonce) {
       await users.updateOne({ _id: id }, { $set: { walletNonce } });
     },

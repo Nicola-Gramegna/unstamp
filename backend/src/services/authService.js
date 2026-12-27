@@ -16,6 +16,7 @@ export function toPublicUser(user) {
     profileType: user.profileType,
     walletAddress: user.walletAddress,
     verified: user.verified,
+    verification: user.verification ?? null,
   };
 }
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import RevocationPanel from "../components/RevocationPanel.jsx";
 import SessionFeed from "../components/SessionFeed.jsx";
-import { Alert, Button, Card, Field, inputClass, Row } from "../components/ui.jsx";
+import { Alert, Button, Card, Field, inputClass, Row, VerifiedBadge } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 import { hashFile } from "../lib/hash.js";
@@ -16,6 +16,7 @@ export default function SessionPage() {
   const { user } = useAuth();
   const [session, setSession] = useState(null);
   const [events, setEvents] = useState([]);
+  const [verifiedEmails, setVerifiedEmails] = useState([]);
   const [config, setConfig] = useState(null);
   const [pdf, setPdf] = useState(null);
   const [error, setError] = useState("");
@@ -25,6 +26,7 @@ export default function SessionPage() {
   const loadSession = useCallback(async () => {
     const [sessionData, eventsData] = await Promise.all([api.getSession(id), api.getSessionEvents(id)]);
     setSession(sessionData.session);
+    setVerifiedEmails(sessionData.verifiedEmails ?? []);
     setEvents(eventsData.events);
   }, [id]);
 
@@ -234,6 +236,11 @@ export default function SessionPage() {
           {session.participants.map((participant) => (
             <li key={participant.email}>
               <span className="font-medium">{participant.email}</span>
+              {verifiedEmails.includes(participant.email) && (
+                <span className="ml-2">
+                  <VerifiedBadge />
+                </span>
+              )}
               {participant.role === "creator" && <span className="text-slate-500"> (creatore)</span>}
               {participant.email === user.email && <span className="text-slate-500"> (tu)</span>}
               <span className="block text-slate-600">

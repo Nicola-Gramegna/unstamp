@@ -7,6 +7,7 @@ import { NotificationsProvider } from "./lib/notifications.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NewSessionPage from "./pages/NewSessionPage.jsx";
 import NotificationsPage from "./pages/NotificationsPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
 import PublicStatusPage from "./pages/PublicStatusPage.jsx";
 import RegisterPage from "./pages/RegisterPage.jsx";
 import SessionPage from "./pages/SessionPage.jsx";
@@ -32,6 +33,7 @@ export default function App() {
                 <Route path="/wallet" element={<WalletPage />} />
                 <Route path="/sessioni" element={<SessionsPage />} />
                 <Route path="/notifiche" element={<NotificationsPage />} />
+                <Route path="/profilo" element={<ProfilePage />} />
                 <Route path="/sessioni/nuova" element={<NewSessionPage />} />
                 <Route path="/sessioni/:id" element={<SessionPage />} />
               </Route>

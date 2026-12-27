@@ -26,6 +26,21 @@ const SUMMARY_SCHEMA = {
   required: ["summary"],
 };
 
+const PROFILE_CHECK_SCHEMA = {
+  type: "object",
+  properties: {
+    matches: { type: "boolean", description: "true se il documento e' coerente con i dati dichiarati." },
+    notes: { type: "string", description: "Una frase che spiega l'esito, senza ripetere dati personali." },
+  },
+  required: ["matches", "notes"],
+};
+
+const PROFILE_DOCUMENTS = {
+  user: "un documento d'identita'",
+  organization: "una visura camerale",
+  professional: "un certificato di iscrizione a un albo professionale",
+};
+
 const SYSTEM_INSTRUCTION =
   "Sei l'assistente di Unstamp, una web app per firmare documenti insieme. " +
   "Scrivi in italiano, in modo chiaro e cortese. Non inventare dati che non ti vengono forniti. " +
@@ -45,10 +60,10 @@ export function createAiAdapter({
 
   const geminiClient = client ?? (apiKey ? new GoogleGenAI({ apiKey }) : null);
 
-  async function askGeminiForJson({ prompt, schema }) {
+  async function askGeminiForJson({ prompt, schema, attachments = [] }) {
     const request = geminiClient.interactions.create({
       model,
-      input: prompt,
+      input: attachments.length === 0 ? prompt : [{ type: "text", text: prompt }, ...attachments],
       system_instruction: SYSTEM_INSTRUCTION,
       response_format: { type: "text", mime_type: "application/json", schema },
       store: false,
@@ -60,14 +75,14 @@ export function createAiAdapter({
     return JSON.parse(interaction.output_text);
   }
 
-  async function askOrFallback({ prompt, schema, isValid, buildMock }) {
+  async function askOrFallback({ prompt, schema, attachments, isValid, buildMock }) {
     const mock = (reason) => ({ ...buildMock(), source: AI_SOURCE.MOCK, mockReason: reason });
 
     if (!geminiClient) return mock("chiave di Gemini non configurata");
     if (!rateLimiter.tryAcquire()) return mock("limite di richieste al minuto raggiunto");
 
     try {
-      const answer = await askGeminiForJson({ prompt, schema });
+      const answer = await askGeminiForJson({ prompt, schema, attachments });
       if (!isValid(answer)) return mock("risposta di Gemini incompleta");
       return { ...answer, source: AI_SOURCE.GEMINI, mockReason: null };
     } catch (err) {
@@ -94,6 +109,22 @@ export function createAiAdapter({
       });
     },
 
+    async checkProfileDocument({ profileType, declared, file }) {
+      const isPdf = file.mimeType === "application/pdf";
+      return askOrFallback({
+        prompt: buildProfileCheckPrompt({ profileType, declared }),
+        schema: PROFILE_CHECK_SCHEMA,
+        attachments: [
+          { type: isPdf ? "document" : "image", data: file.buffer.toString("base64"), mime_type: file.mimeType },
+        ],
+        isValid: (answer) => typeof answer?.matches === "boolean" && typeof answer?.notes === "string",
+        buildMock: () => ({
+          matches: true,
+          notes: "Controllo simulato: il documento non e' stato esaminato dall'intelligenza artificiale.",
+        }),
+      });
+    },
+
     async summarizeEvents({ title, eventLines }) {
       return askOrFallback({
         prompt: buildSummaryPrompt({ title, eventLines }),
@@ -103,6 +134,16 @@ export function createAiAdapter({
       });
     },
   };
+}
+
+export function buildProfileCheckPrompt({ profileType, declared }) {
+  return [
+    `Ti viene mostrato un documento che dovrebbe essere ${PROFILE_DOCUMENTS[profileType]}.`,
+    "E' un progetto didattico: il documento e' finto. Controlla solo se e' coerente con questi dati dichiarati:",
+    ...Object.entries(declared).map(([name, value]) => `- ${name}: ${value}`),
+    "Rispondi con matches=true se il tipo di documento e' quello atteso e i dati dichiarati vi compaiono; " +
+      "altrimenti matches=false. In notes scrivi una sola frase, senza ripetere i dati personali.",
+  ].join("\n");
 }
 
 export function buildSummaryPrompt({ title, eventLines }) {

@@ -45,6 +45,17 @@ export function Alert({ kind = "error", children }) {
   );
 }
 
+export function VerifiedBadge() {
+  return (
+    <span
+      title="Profilo verificato (controllo simulato del progetto didattico)"
+      className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800"
+    >
+      ✓ verificato
+    </span>
+  );
+}
+
 export function Row({ label, value }) {
   return (
     <div>

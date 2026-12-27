@@ -72,6 +72,7 @@ export function toPublicSession(session) {
 export function createSessionService({
   sessionRepository,
   jobRepository,
+  userRepository,
   eventRepository,
   eventBus,
   fileStore,
@@ -436,7 +437,10 @@ export function createSessionService({
 
     async getSession(user, sessionId) {
       const session = await findForParticipant(user, sessionId);
-      return { session: toPublicSession(session) };
+      const verifiedEmails = await userRepository.findVerifiedEmails(
+        session.participants.map((participant) => participant.email),
+      );
+      return { session: toPublicSession(session), verifiedEmails };
     },
 
     async getEvents(user, sessionId) {

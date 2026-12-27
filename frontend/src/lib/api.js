@@ -53,6 +53,13 @@ export function getMe() {
   return request("/me");
 }
 
+export function verifyProfile({ declared, file }) {
+  const form = new FormData();
+  form.append("declared", JSON.stringify(declared));
+  form.append("document", file);
+  return request("/profile/verification", { method: "POST", body: form });
+}
+
 export function requestWalletChallenge(address) {
   return request("/wallet/challenge", { method: "POST", body: { address } });
 }

@@ -38,7 +38,10 @@ export default function Layout() {
                     </span>
                   )}
                 </Link>
-                <span className="text-slate-500">{user.name}</span>
+                <Link to="/profilo" className="underline">
+                  {user.name}
+                  {user.verified && <span className="ml-1 text-emerald-700 no-underline">✓</span>}
+                </Link>
                 <button type="button" onClick={handleLogout} className="underline">
                   Esci
                 </button>
