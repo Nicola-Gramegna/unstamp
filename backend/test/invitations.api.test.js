@@ -90,6 +90,8 @@ describe("inviti", () => {
       const { body } = await decline(invitee.token, session.id, { reason: "  Le condizioni non mi convincono " }).expect(200);
 
       assert.equal(body.session.status, "declined");
+      assert.equal(body.session.fileAvailable, false);
+      await request(app).get(`/api/sessions/${session.id}/document`).set(bearer(creator.token)).expect(410);
       assert.equal(body.session.participants[1].status, "declined");
       assert.equal(body.session.participants[1].declineReason, "Le condizioni non mi convincono");
 

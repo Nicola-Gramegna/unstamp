@@ -15,6 +15,8 @@ export function describeNotification({ type, session, actorEmail }) {
       return { recipients: byRole("creator"), text: `${actorEmail} ha accettato l'invito a firmare ${title}.` };
     case SESSION_EVENT.DECLINED:
       return { recipients: others, text: `${actorEmail} ha rifiutato l'invito: la sessione ${title} e' stata chiusa.` };
+    case SESSION_EVENT.CANCELLED:
+      return { recipients: others, text: `${actorEmail} ha annullato la sessione ${title}.` };
     case SESSION_EVENT.SIGNED:
       return { recipients: others, text: `${actorEmail} ha firmato ${title}.` };
     case SESSION_EVENT.REGISTERED:

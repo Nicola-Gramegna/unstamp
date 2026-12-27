@@ -5,6 +5,7 @@ import { SEND_EMAIL } from "./handlers/sendEmail.js";
 export function createDeadlineScheduler({
   sessionRepository,
   jobRepository,
+  fileStore,
   eventBus,
   reminderBeforeMs,
   webBaseUrl,
@@ -28,6 +29,10 @@ export function createDeadlineScheduler({
       const session = await sessionRepository.expireNext(now());
       if (!session) return count;
       count += 1;
+      if (session.fileId) {
+        await fileStore.remove(session.fileId);
+        await sessionRepository.clearFile(session._id);
+      }
       await eventBus.publish({ type: SESSION_EVENT.EXPIRED, session, at: now() });
       for (const participant of session.participants) {
         await queueEmail({

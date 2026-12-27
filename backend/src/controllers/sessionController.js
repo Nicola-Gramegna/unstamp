@@ -55,6 +55,10 @@ export function createSessionController({ sessionService }) {
       res.json(await sessionService.declineInvitation(req.user, req.params.id, { reason }));
     },
 
+    async cancel(req, res) {
+      res.json(await sessionService.cancelSession(req.user, req.params.id));
+    },
+
     async sign(req, res) {
       const { signature } = req.body ?? {};
       res.json(await sessionService.signSession(req.user, req.params.id, { signature }));

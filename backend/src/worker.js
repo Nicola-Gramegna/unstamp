@@ -101,6 +101,7 @@ runner.events.on("job:failed", ({ job, error }) =>
 const deadlineScheduler = createDeadlineScheduler({
   sessionRepository,
   jobRepository,
+  fileStore,
   eventBus,
   reminderBeforeMs: config.deadlines.reminderBeforeHours * 60 * 60 * 1000,
   webBaseUrl: config.webBaseUrl,

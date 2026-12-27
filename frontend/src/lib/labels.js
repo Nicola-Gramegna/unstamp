@@ -6,6 +6,7 @@ export const SESSION_STATUS_LABELS = {
   failed: "Registrazione fallita",
   declined: "Chiusa: un invitato ha rifiutato",
   expired: "Scaduta: non hanno firmato tutti entro il termine",
+  cancelled: "Annullata dal creatore",
 };
 
 export const PARTICIPANT_STATUS_LABELS = {
@@ -24,6 +25,7 @@ const EVENT_TEXTS = {
   session_created: (who) => `${who} ha creato la sessione e inviato gli inviti.`,
   invitation_accepted: (who) => `${who} ha accettato l'invito.`,
   invitation_declined: (who) => `${who} ha rifiutato l'invito: la sessione è stata chiusa.`,
+  session_cancelled: (who) => `${who} ha annullato la sessione.`,
   signed: (who) => `${who} ha firmato il documento.`,
   registration_queued: () => "Hanno firmato tutti: in attesa di registrazione sulla blockchain.",
   registered: () => "La sessione è stata registrata sulla blockchain.",

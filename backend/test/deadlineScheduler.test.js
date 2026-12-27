@@ -8,6 +8,7 @@ import { createEventRepository } from "../src/repositories/eventRepository.js";
 import { createJobRepository } from "../src/repositories/jobRepository.js";
 import { createSessionRepository } from "../src/repositories/sessionRepository.js";
 import { computeDocumentHash } from "../src/services/sessionService.js";
+import { createFileStore } from "../src/storage/fileStore.js";
 import { createDeadlineScheduler } from "../src/worker/deadlineScheduler.js";
 import { bearer, openTestApp, registerTestUserWithWallet } from "./helpers/testApp.js";
 
@@ -30,6 +31,7 @@ describe("scheduler delle scadenze", () => {
     attachEventLogger({ bus: eventBus, eventRepository: createEventRepository({ db: testApp.db }) });
     scheduler = createDeadlineScheduler({
       sessionRepository,
+      fileStore: createFileStore({ directory: testApp.config.uploadDir }),
       eventBus,
       jobRepository: createJobRepository({ db: testApp.db }),
       reminderBeforeMs: 24 * HOUR,
@@ -189,6 +191,8 @@ describe("scheduler delle scadenze", () => {
 
       const seen = await request(testApp.app).get(`/api/sessions/${session.id}`).set(bearer(invitee.token)).expect(200);
       assert.equal(seen.body.session.status, "expired");
+      assert.equal(seen.body.session.fileAvailable, false);
+      await request(testApp.app).get(`/api/sessions/${session.id}/document`).set(bearer(invitee.token)).expect(410);
       await request(testApp.app).post(`/api/sessions/${session.id}/accept`).set(bearer(invitee.token)).expect(409);
     });
   });

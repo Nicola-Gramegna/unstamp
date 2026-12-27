@@ -149,6 +149,13 @@ export function createSessionService({
     return new HttpError(409, "La sessione e' cambiata nel frattempo: ricarica la pagina e riprova");
   }
 
+  async function deleteDocument(session) {
+    if (!session.fileId) return session;
+    await fileStore.remove(session.fileId);
+    await sessionRepository.clearFile(session._id);
+    return { ...session, fileId: null };
+  }
+
   async function queueRegistrationIfComplete(session) {
     const everyoneSigned = session.participants.every((participant) => participant.signature !== null);
     if (!everyoneSigned) return session;
@@ -306,8 +313,9 @@ export function createSessionService({
         throw badRequest(`Il motivo puo' avere al massimo ${MAX_DECLINE_REASON_LENGTH} caratteri`);
       }
 
-      const updated = await sessionRepository.declineInvitation(session._id, user.email, declineReason);
-      if (!updated) throw changedMeanwhile();
+      const declined = await sessionRepository.declineInvitation(session._id, user.email, declineReason);
+      if (!declined) throw changedMeanwhile();
+      const updated = await deleteDocument(declined);
       await eventBus.publish({ type: SESSION_EVENT.DECLINED, session: updated, actorEmail: user.email });
 
       const creator = updated.participants.find((participant) => participant.role === "creator");
@@ -322,6 +330,37 @@ export function createSessionService({
           `Dettagli: ${sessionLink(updated)}`,
         ].join("\n"),
       });
+      return { session: toPublicSession(updated) };
+    },
+
+    async cancelSession(user, sessionId) {
+      const session = await findForParticipant(user, sessionId);
+      if (participantOf(session, user).role !== "creator") {
+        throw new HttpError(403, "Solo chi ha creato la sessione puo' annullarla");
+      }
+      if (session.status !== SESSION_STATUS.COLLECTING) {
+        throw new HttpError(409, "La sessione non si puo' piu' annullare");
+      }
+      if (session.participants.some((participant) => participant.signature !== null)) {
+        throw new HttpError(409, "Qualcuno ha gia' firmato: la sessione non si puo' annullare, serve la revoca");
+      }
+
+      const cancelled = await sessionRepository.cancel(session._id);
+      if (!cancelled) throw changedMeanwhile();
+      const updated = await deleteDocument(cancelled);
+      await eventBus.publish({ type: SESSION_EVENT.CANCELLED, session: updated, actorEmail: user.email });
+
+      for (const participant of updated.participants) {
+        if (participant.email === user.email) continue;
+        await queueEmail({
+          to: participant.email,
+          subject: `Sessione annullata: ${updated.title}`,
+          text: [
+            `${user.email} ha annullato la sessione di firma "${updated.title}".`,
+            "Nessuno aveva ancora firmato: sulla blockchain non e' stato scritto nulla e il documento e' stato cancellato dal server.",
+          ].join("\n"),
+        });
+      }
       return { session: toPublicSession(updated) };
     },
 

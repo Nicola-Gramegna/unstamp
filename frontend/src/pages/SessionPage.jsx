@@ -69,6 +69,8 @@ export default function SessionPage() {
   const collecting = session.status === "collecting";
   const canAccept = collecting && me.status === "invited";
   const canSign = collecting && me.status === "accepted" && !me.signed;
+  const canCancel =
+    collecting && me.role === "creator" && session.participants.every((participant) => !participant.signed);
 
   const messageHash = config
     ? buildMessageHash({
@@ -98,6 +100,21 @@ export default function SessionPage() {
     setBusy(true);
     try {
       await api.declineInvitation(id, declineReason);
+      await loadSession();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCancel() {
+    if (!window.confirm("Annullare la sessione? Gli invitati verranno avvisati e il documento sarà cancellato."))
+      return;
+    setError("");
+    setBusy(true);
+    try {
+      await api.cancelSession(id);
       await loadSession();
     } catch (err) {
       setError(err.message);
@@ -168,6 +185,12 @@ export default function SessionPage() {
         <Alert kind="warning">
           Un invitato ha rifiutato: la sessione è chiusa e sulla blockchain non è stato scritto nulla. Per
           riprovare, il creatore può aprire una nuova sessione.
+        </Alert>
+      )}
+      {session.status === "cancelled" && (
+        <Alert kind="warning">
+          Il creatore ha annullato la sessione prima che qualcuno firmasse: sulla blockchain non è stato
+          scritto nulla e il documento è stato cancellato dal server.
         </Alert>
       )}
       {session.status === "expired" && (
@@ -302,6 +325,23 @@ export default function SessionPage() {
           >
             Firma con MetaMask
           </Button>
+        </Card>
+      )}
+
+      {canCancel && (
+        <Card title="Annulla la sessione">
+          <p className="mb-3 text-sm">
+            Finché nessuno ha firmato puoi annullare la sessione. Dopo la prima firma non sarà più possibile:
+            servirà una revoca decisa insieme agli altri firmatari.
+          </p>
+          <button
+            type="button"
+            onClick={handleCancel}
+            disabled={busy}
+            className="rounded border border-red-300 px-4 py-2 text-sm font-medium text-red-800 disabled:opacity-50"
+          >
+            Annulla la sessione
+          </button>
         </Card>
       )}
 

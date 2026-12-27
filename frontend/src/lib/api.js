@@ -117,6 +117,10 @@ export function declineInvitation(id, reason) {
   return request(`/sessions/${id}/decline`, { method: "POST", body: { reason } });
 }
 
+export function cancelSession(id) {
+  return request(`/sessions/${id}/cancel`, { method: "POST" });
+}
+
 export function signSession(id, signature) {
   return request(`/sessions/${id}/sign`, { method: "POST", body: { signature } });
 }

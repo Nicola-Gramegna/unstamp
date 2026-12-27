@@ -5,6 +5,7 @@ const TEXTS = {
   [SESSION_EVENT.CREATED]: (who) => `${who} ha creato la sessione e inviato gli inviti.`,
   [SESSION_EVENT.ACCEPTED]: (who) => `${who} ha accettato l'invito.`,
   [SESSION_EVENT.DECLINED]: (who) => `${who} ha rifiutato l'invito.`,
+  [SESSION_EVENT.CANCELLED]: (who) => `${who} ha annullato la sessione.`,
   [SESSION_EVENT.SIGNED]: (who) => `${who} ha firmato il documento.`,
   [SESSION_EVENT.QUEUED]: () => "Hanno firmato tutti: registrazione sulla blockchain richiesta.",
   [SESSION_EVENT.REGISTERED]: () => "La sessione e' stata registrata sulla blockchain.",

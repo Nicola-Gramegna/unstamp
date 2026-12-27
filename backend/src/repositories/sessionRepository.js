@@ -9,6 +9,7 @@ export const SESSION_STATUS = {
   FAILED: "failed",
   DECLINED: "declined",
   EXPIRED: "expired",
+  CANCELLED: "cancelled",
 };
 
 export const PARTICIPANT_STATUS = {
@@ -78,6 +79,22 @@ export function createSessionRepository({ db }) {
         },
         { returnDocument: "after" },
       );
+    },
+
+    cancel(id, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        {
+          _id: id,
+          status: SESSION_STATUS.COLLECTING,
+          participants: { $not: { $elemMatch: { signature: { $ne: null } } } },
+        },
+        { $set: { status: SESSION_STATUS.CANCELLED, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    async clearFile(id) {
+      await sessions.updateOne({ _id: id }, { $set: { fileId: null } });
     },
 
     recordSignature(id, email, { walletAddress, signature }, now = new Date()) {

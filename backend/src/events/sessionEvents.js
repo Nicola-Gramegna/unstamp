@@ -3,6 +3,7 @@ export const SESSION_EVENT = {
   CREATED: "session_created",
   ACCEPTED: "invitation_accepted",
   DECLINED: "invitation_declined",
+  CANCELLED: "session_cancelled",
   SIGNED: "signed",
   QUEUED: "registration_queued",
   REGISTERED: "registered",
