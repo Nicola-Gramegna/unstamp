@@ -3,9 +3,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createRegistryGateway } from "./blockchain/registryGateway.js";
 import { loadConfig } from "./config.js";
 import { connectToDatabase } from "./db/mongo.js";
+import { createMailer } from "./mail/mailer.js";
 import { createJobRepository } from "./repositories/jobRepository.js";
 import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
+import { createSendEmailHandler, SEND_EMAIL } from "./worker/handlers/sendEmail.js";
 import { createJobRunner } from "./worker/jobRunner.js";
 import { attachSessionUpdater } from "./worker/sessionUpdater.js";
 
@@ -31,6 +33,8 @@ const registryGateway = createRegistryGateway({
   privateKey: config.workerPrivateKey,
 });
 
+const mailer = createMailer(config.mail);
+
 const runner = createJobRunner({
   jobRepository,
   baseDelayMs: config.worker.baseDelayMs,
@@ -40,6 +44,7 @@ const runner = createJobRunner({
       chainId: config.chainId,
       contractAddress: config.contractAddress,
     }),
+    [SEND_EMAIL]: createSendEmailHandler({ mailer }),
   },
 });
 
@@ -82,5 +87,6 @@ while (running) {
   }
 }
 
+mailer.close();
 await client.close();
 console.log("[worker] fermato.");
