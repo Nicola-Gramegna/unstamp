@@ -16,6 +16,7 @@ export function createSessionRoutes({ sessionController, requireAuth, maxUploadB
   router.get("/", sessionController.list);
   router.get("/:id", sessionController.get);
   router.get("/:id/document", sessionController.document);
+  router.get("/:id/events", sessionController.events);
   router.post("/:id/accept", sessionController.accept);
   router.post("/:id/decline", sessionController.decline);
   router.post("/:id/sign", sessionController.sign);

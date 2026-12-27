@@ -1,9 +1,11 @@
 // Controllo periodico delle scadenze e dei promemoria.
+import { SESSION_EVENT } from "../events/sessionEvents.js";
 import { SEND_EMAIL } from "./handlers/sendEmail.js";
 
 export function createDeadlineScheduler({
   sessionRepository,
   jobRepository,
+  eventBus,
   reminderBeforeMs,
   webBaseUrl,
   now = () => new Date(),
@@ -26,6 +28,7 @@ export function createDeadlineScheduler({
       const session = await sessionRepository.expireNext(now());
       if (!session) return count;
       count += 1;
+      await eventBus.publish({ type: SESSION_EVENT.EXPIRED, session, at: now() });
       for (const participant of session.participants) {
         await queueEmail({
           to: participant.email,
@@ -52,6 +55,7 @@ export function createDeadlineScheduler({
       );
       if (!session) return count;
       count += 1;
+      await eventBus.publish({ type: SESSION_EVENT.REMINDER_SENT, session, at: current });
       const waiting = session.participants.filter((participant) => participant.signature === null);
       for (const participant of waiting) {
         await queueEmail({

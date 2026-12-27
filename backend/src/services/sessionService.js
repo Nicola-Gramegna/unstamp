@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { isHexString } from "ethers";
 import { ACTIONS, buildMessageHash, recoverSigner } from "../blockchain/messages.js";
 import { badRequest, HttpError } from "../errors.js";
+import { SESSION_EVENT } from "../events/sessionEvents.js";
 import { PARTICIPANT_STATUS, SESSION_STATUS } from "../repositories/sessionRepository.js";
 import { REGISTER_SESSION } from "../worker/handlers/registerSession.js";
 import { SEND_EMAIL } from "../worker/handlers/sendEmail.js";
@@ -52,6 +53,8 @@ export function toPublicSession(session) {
 export function createSessionService({
   sessionRepository,
   jobRepository,
+  eventRepository,
+  eventBus,
   fileStore,
   aiAdapter,
   extractPdfText,
@@ -163,6 +166,7 @@ export function createSessionService({
       },
     });
     await sessionRepository.setJobId(queued._id, job._id);
+    await eventBus.publish({ type: SESSION_EVENT.QUEUED, session: queued });
     return queued;
   }
 
@@ -257,6 +261,7 @@ export function createSessionService({
         for (const email of inviteeEmails) {
           await queueEmail({ to: email, subject: invitation.subject, text: `${invitation.body}\n${footer}` });
         }
+        await eventBus.publish({ type: SESSION_EVENT.CREATED, session, actorEmail: user.email });
         return { session: toPublicSession(session) };
       } catch (err) {
         await fileStore.remove(fileId);
@@ -280,6 +285,7 @@ export function createSessionService({
         PARTICIPANT_STATUS.ACCEPTED,
       );
       if (!updated) throw changedMeanwhile();
+      await eventBus.publish({ type: SESSION_EVENT.ACCEPTED, session: updated, actorEmail: user.email });
       return { session: toPublicSession(updated) };
     },
 
@@ -301,6 +307,7 @@ export function createSessionService({
 
       const updated = await sessionRepository.declineInvitation(session._id, user.email, declineReason);
       if (!updated) throw changedMeanwhile();
+      await eventBus.publish({ type: SESSION_EVENT.DECLINED, session: updated, actorEmail: user.email });
 
       const creator = updated.participants.find((participant) => participant.role === "creator");
       await queueEmail({
@@ -359,6 +366,7 @@ export function createSessionService({
         signature,
       });
       if (!signed) throw changedMeanwhile();
+      await eventBus.publish({ type: SESSION_EVENT.SIGNED, session: signed, actorEmail: user.email });
       const latest = await queueRegistrationIfComplete(signed);
       return { session: toPublicSession(latest) };
     },
@@ -371,6 +379,14 @@ export function createSessionService({
     async getSession(user, sessionId) {
       const session = await findForParticipant(user, sessionId);
       return { session: toPublicSession(session) };
+    },
+
+    async getEvents(user, sessionId) {
+      const session = await findForParticipant(user, sessionId);
+      const events = await eventRepository.findBySession(session._id);
+      return {
+        events: events.map((event) => ({ type: event.type, actorEmail: event.actorEmail, at: event.at })),
+      };
     },
 
     async getDocument(user, sessionId) {

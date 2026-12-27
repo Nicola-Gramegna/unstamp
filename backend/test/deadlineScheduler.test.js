@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import request from "supertest";
+import { attachEventLogger } from "../src/events/eventLogger.js";
+import { createSessionEventBus } from "../src/events/sessionEvents.js";
+import { createEventRepository } from "../src/repositories/eventRepository.js";
 import { createJobRepository } from "../src/repositories/jobRepository.js";
 import { createSessionRepository } from "../src/repositories/sessionRepository.js";
 import { computeDocumentHash } from "../src/services/sessionService.js";
@@ -23,8 +26,11 @@ describe("scheduler delle scadenze", () => {
     testApp = await openTestApp();
     sessionRepository = createSessionRepository({ db: testApp.db });
     jobs = testApp.db.collection("jobs");
+    const eventBus = createSessionEventBus();
+    attachEventLogger({ bus: eventBus, eventRepository: createEventRepository({ db: testApp.db }) });
     scheduler = createDeadlineScheduler({
       sessionRepository,
+      eventBus,
       jobRepository: createJobRepository({ db: testApp.db }),
       reminderBeforeMs: 24 * HOUR,
       webBaseUrl: "http://sito.test",
@@ -147,6 +153,12 @@ describe("scheduler delle scadenze", () => {
     clock = new Date(clock.getTime() + 2 * HOUR);
     await scheduler.runOnce();
     assert.equal(await statusOf(session), "expired");
+
+    const events = await testApp.db.collection("events").find({ sessionId: session._id }).sort({ at: 1 }).toArray();
+    assert.deepEqual(
+      events.map((event) => event.type),
+      ["reminder_sent", "expired"],
+    );
 
     const subjects = (await emailsTo(invitee)).map((job) => job.payload.subject);
     assert.equal(subjects.length, 2);

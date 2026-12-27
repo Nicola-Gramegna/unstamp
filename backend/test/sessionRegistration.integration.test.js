@@ -5,6 +5,9 @@ import { getBytes } from "ethers";
 import request from "supertest";
 import { buildMessageHash } from "../src/blockchain/messages.js";
 import { createRegistryGateway, RECORD_STATUS } from "../src/blockchain/registryGateway.js";
+import { attachEventLogger } from "../src/events/eventLogger.js";
+import { createSessionEventBus } from "../src/events/sessionEvents.js";
+import { createEventRepository } from "../src/repositories/eventRepository.js";
 import { createJobRepository } from "../src/repositories/jobRepository.js";
 import { createSessionRepository } from "../src/repositories/sessionRepository.js";
 import { computeDocumentHash } from "../src/services/sessionService.js";
@@ -49,9 +52,12 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
         [SEND_EMAIL]: createSendEmailHandler({ mailer: fakeMailer }),
       },
     });
+    const eventBus = createSessionEventBus();
+    attachEventLogger({ bus: eventBus, eventRepository: createEventRepository({ db: testApp.db }) });
     attachSessionUpdater({
       events: runner.events,
       sessionRepository: createSessionRepository({ db: testApp.db }),
+      eventBus,
     });
   });
 
@@ -106,6 +112,17 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
     throw new Error("La sessione e' rimasta in coda");
   }
 
+  async function waitForLastEvent(token, sessionId, expectedType) {
+    let last;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const { body } = await request(app).get(`/api/sessions/${sessionId}/events`).set(bearer(token)).expect(200);
+      last = body.events.at(-1);
+      if (last?.type === expectedType) return last;
+      await sleep(100);
+    }
+    throw new Error(`Ultimo evento: ${last?.type}, atteso: ${expectedType}`);
+  }
+
   it("registra la sessione e salva il riferimento", async () => {
     const { creator, invitee, session } = await fullySignedSession();
 
@@ -113,6 +130,8 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
     const updated = await waitForStatusChange(creator.token, session.id);
 
     assert.equal(updated.status, "registered");
+    const lastEvent = await waitForLastEvent(creator.token, session.id, "registered");
+    assert.equal(lastEvent.actorEmail, null);
     assert.match(updated.registration.txHash, /^0x[0-9a-f]{64}$/);
     assert.equal(updated.registration.chainId, TEST_CHAIN_ID);
     assert.equal(updated.registration.contractAddress, chain.contractAddress);
@@ -137,6 +156,7 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
     const updated = await waitForStatusChange(creator.token, session.id);
 
     assert.equal(updated.status, "failed");
+    await waitForLastEvent(creator.token, session.id, "registration_failed");
     assert.match(updated.registrationError, /firma numero 1/);
     assert.equal(updated.registration, null);
 

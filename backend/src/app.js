@@ -3,21 +3,29 @@ import express from "express";
 import multer from "multer";
 import { createTokenService } from "./auth/tokens.js";
 import { createAuthController } from "./controllers/authController.js";
+import { createNotificationController } from "./controllers/notificationController.js";
 import { createSessionController } from "./controllers/sessionController.js";
 import { createSignatureController } from "./controllers/signatureController.js";
 import { createVerificationController } from "./controllers/verificationController.js";
 import { createWalletController } from "./controllers/walletController.js";
 import { HttpError } from "./errors.js";
+import { attachEventLogger } from "./events/eventLogger.js";
+import { attachNotifier } from "./events/notifier.js";
+import { createSessionEventBus } from "./events/sessionEvents.js";
 import { createRequireAuth } from "./middleware/requireAuth.js";
+import { createEventRepository } from "./repositories/eventRepository.js";
 import { createJobRepository } from "./repositories/jobRepository.js";
+import { createNotificationRepository } from "./repositories/notificationRepository.js";
 import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createUserRepository } from "./repositories/userRepository.js";
 import { createAuthRoutes } from "./routes/authRoutes.js";
+import { createNotificationRoutes } from "./routes/notificationRoutes.js";
 import { createSessionRoutes } from "./routes/sessionRoutes.js";
 import { createSignatureRoutes } from "./routes/signatureRoutes.js";
 import { createVerificationRoutes } from "./routes/verificationRoutes.js";
 import { createWalletRoutes } from "./routes/walletRoutes.js";
 import { createAuthService } from "./services/authService.js";
+import { createNotificationService } from "./services/notificationService.js";
 import { createSessionService } from "./services/sessionService.js";
 import { createSignatureService } from "./services/signatureService.js";
 import { createVerificationService } from "./services/verificationService.js";
@@ -36,12 +44,22 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
   await jobRepository.ensureIndexes();
   const fileStore = createFileStore({ directory: config.uploadDir });
 
+  const eventRepository = createEventRepository({ db });
+  await eventRepository.ensureIndexes();
+  const notificationRepository = createNotificationRepository({ db });
+  await notificationRepository.ensureIndexes();
+  const eventBus = createSessionEventBus();
+  attachEventLogger({ bus: eventBus, eventRepository });
+  attachNotifier({ bus: eventBus, notificationRepository });
+
   const tokenService = createTokenService({ secret: config.authSecret });
   const authService = createAuthService({ userRepository, tokenService });
   const walletService = createWalletService({ userRepository });
   const sessionService = createSessionService({
     sessionRepository,
     jobRepository,
+    eventRepository,
+    eventBus,
     fileStore,
     aiAdapter,
     extractPdfText,
@@ -50,6 +68,7 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
     webBaseUrl: config.webBaseUrl,
     inviteExpiryMs: config.deadlines.inviteExpiryDays * DAY_MS,
   });
+  const notificationService = createNotificationService({ notificationRepository });
   const verificationService = createVerificationService({
     registryGateway,
     sessionRepository,
@@ -64,6 +83,7 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
   const authController = createAuthController({ authService });
   const walletController = createWalletController({ walletService });
   const sessionController = createSessionController({ sessionService });
+  const notificationController = createNotificationController({ notificationService });
   const signatureController = createSignatureController({ signatureService });
   const verificationController = createVerificationController({ verificationService });
   const requireAuth = createRequireAuth({ tokenService, userRepository });
@@ -86,6 +106,7 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
     "/api/sessions",
     createSessionRoutes({ sessionController, requireAuth, maxUploadBytes: config.maxUploadBytes }),
   );
+  app.use("/api/notifications", createNotificationRoutes({ notificationController, requireAuth }));
   app.use("/api/verify", createVerificationRoutes({ verificationController }));
   app.use("/api/signatures", createSignatureRoutes({ signatureController }));
 

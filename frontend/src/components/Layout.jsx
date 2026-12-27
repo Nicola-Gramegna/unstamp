@@ -1,9 +1,11 @@
 // Cornice delle pagine riservate: barra laterale e contenuto.
 import { Link, Outlet, useNavigate } from "react-router";
 import { useAuth } from "../lib/auth.jsx";
+import { useNotifications } from "../lib/notifications.jsx";
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const { unread } = useNotifications();
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -27,6 +29,14 @@ export default function Layout() {
               <>
                 <Link to="/sessioni" className="underline">
                   Le mie sessioni
+                </Link>
+                <Link to="/notifiche" className="underline">
+                  Notifiche
+                  {unread > 0 && (
+                    <span className="ml-1 rounded-full bg-emerald-700 px-2 py-0.5 text-xs font-medium text-white no-underline">
+                      {unread}
+                    </span>
+                  )}
                 </Link>
                 <span className="text-slate-500">{user.name}</span>
                 <button type="button" onClick={handleLogout} className="underline">

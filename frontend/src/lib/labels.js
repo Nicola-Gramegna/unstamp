@@ -20,6 +20,23 @@ export const PROFILE_TYPE_LABELS = {
   professional: "Professionista",
 };
 
+const EVENT_TEXTS = {
+  session_created: (who) => `${who} ha creato la sessione e inviato gli inviti.`,
+  invitation_accepted: (who) => `${who} ha accettato l'invito.`,
+  invitation_declined: (who) => `${who} ha rifiutato l'invito: la sessione è stata chiusa.`,
+  signed: (who) => `${who} ha firmato il documento.`,
+  registration_queued: () => "Hanno firmato tutti: in attesa di registrazione sulla blockchain.",
+  registered: () => "La sessione è stata registrata sulla blockchain.",
+  registration_failed: () => "La registrazione sulla blockchain non è riuscita.",
+  expired: () => "Il termine è passato senza le firme di tutti: la sessione è scaduta.",
+  reminder_sent: () => "Inviato un promemoria a chi non ha ancora firmato.",
+};
+
+export function describeEvent(event) {
+  const text = EVENT_TEXTS[event.type];
+  return text ? text(event.actorEmail ?? "Il sistema") : event.type;
+}
+
 export function formatDateTime(value) {
   return new Date(value).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" });
 }

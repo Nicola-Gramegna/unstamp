@@ -100,6 +100,10 @@ export function getSession(id) {
   return request(`/sessions/${id}`);
 }
 
+export function getSessionEvents(id) {
+  return request(`/sessions/${id}/events`);
+}
+
 export async function getSessionDocument(id) {
   const response = await send(`/sessions/${id}/document`);
   return response.blob();
@@ -115,6 +119,18 @@ export function declineInvitation(id, reason) {
 
 export function signSession(id, signature) {
   return request(`/sessions/${id}/sign`, { method: "POST", body: { signature } });
+}
+
+export function listNotifications() {
+  return request("/notifications");
+}
+
+export function markNotificationRead(id) {
+  return request(`/notifications/${id}/read`, { method: "POST" });
+}
+
+export function markAllNotificationsRead() {
+  return request("/notifications/read-all", { method: "POST" });
 }
 
 export function verifyDocument(documentHash) {

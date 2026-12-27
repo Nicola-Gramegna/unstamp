@@ -1,6 +1,7 @@
 // Pagina della sessione: documento, partecipanti, firma, cronologia e revoca.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import SessionFeed from "../components/SessionFeed.jsx";
 import { Alert, Button, Card, Field, inputClass, Row } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
@@ -13,6 +14,7 @@ export default function SessionPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const [session, setSession] = useState(null);
+  const [events, setEvents] = useState([]);
   const [config, setConfig] = useState(null);
   const [pdf, setPdf] = useState(null);
   const [error, setError] = useState("");
@@ -20,8 +22,9 @@ export default function SessionPage() {
   const [declineReason, setDeclineReason] = useState("");
 
   const loadSession = useCallback(async () => {
-    const data = await api.getSession(id);
-    setSession(data.session);
+    const [sessionData, eventsData] = await Promise.all([api.getSession(id), api.getSessionEvents(id)]);
+    setSession(sessionData.session);
+    setEvents(eventsData.events);
   }, [id]);
 
   useEffect(() => {
@@ -51,8 +54,8 @@ export default function SessionPage() {
 
   const status = session?.status;
   useEffect(() => {
-    if (status !== "queued") return undefined;
-    const timer = setInterval(() => loadSession().catch(() => {}), 3000);
+    if (status !== "collecting" && status !== "queued") return undefined;
+    const timer = setInterval(() => loadSession().catch(() => {}), 4000);
     return () => clearInterval(timer);
   }, [status, loadSession]);
 
@@ -79,8 +82,8 @@ export default function SessionPage() {
     setError("");
     setBusy(true);
     try {
-      const data = await api.acceptInvitation(id);
-      setSession(data.session);
+      await api.acceptInvitation(id);
+      await loadSession();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -92,8 +95,8 @@ export default function SessionPage() {
     setError("");
     setBusy(true);
     try {
-      const data = await api.declineInvitation(id, declineReason);
-      setSession(data.session);
+      await api.declineInvitation(id, declineReason);
+      await loadSession();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -112,8 +115,8 @@ export default function SessionPage() {
         );
       }
       const signature = await signMessageHash(messageHash);
-      const data = await api.signSession(id, signature);
-      setSession(data.session);
+      await api.signSession(id, signature);
+      await loadSession();
     } catch (err) {
       setError(readableWalletError(err));
     } finally {
@@ -203,6 +206,8 @@ export default function SessionPage() {
           ))}
         </ul>
       </Card>
+
+      <SessionFeed events={events} />
 
       <Card title="Documento">
         {!session.fileAvailable && (

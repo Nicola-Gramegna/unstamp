@@ -3,8 +3,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createRegistryGateway } from "./blockchain/registryGateway.js";
 import { loadConfig } from "./config.js";
 import { connectToDatabase } from "./db/mongo.js";
+import { attachEventLogger } from "./events/eventLogger.js";
+import { attachNotifier } from "./events/notifier.js";
+import { createSessionEventBus } from "./events/sessionEvents.js";
 import { createMailer } from "./mail/mailer.js";
+import { createEventRepository } from "./repositories/eventRepository.js";
 import { createJobRepository } from "./repositories/jobRepository.js";
+import { createNotificationRepository } from "./repositories/notificationRepository.js";
 import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
 import { createSendEmailHandler, SEND_EMAIL } from "./worker/handlers/sendEmail.js";
@@ -36,6 +41,14 @@ const registryGateway = createRegistryGateway({
 
 const mailer = createMailer(config.mail);
 
+const eventRepository = createEventRepository({ db });
+await eventRepository.ensureIndexes();
+const notificationRepository = createNotificationRepository({ db });
+await notificationRepository.ensureIndexes();
+const eventBus = createSessionEventBus();
+attachEventLogger({ bus: eventBus, eventRepository });
+attachNotifier({ bus: eventBus, notificationRepository });
+
 const runner = createJobRunner({
   jobRepository,
   baseDelayMs: config.worker.baseDelayMs,
@@ -49,7 +62,7 @@ const runner = createJobRunner({
   },
 });
 
-attachSessionUpdater({ events: runner.events, sessionRepository });
+attachSessionUpdater({ events: runner.events, sessionRepository, eventBus });
 runner.events.on("job:done", ({ job }) => console.log(`[worker] lavoro ${job._id} (${job.type}) completato`));
 runner.events.on("job:retry", ({ job, error, nextAttemptAt }) =>
   console.warn(
@@ -64,6 +77,7 @@ runner.events.on("job:failed", ({ job, error }) =>
 const deadlineScheduler = createDeadlineScheduler({
   sessionRepository,
   jobRepository,
+  eventBus,
   reminderBeforeMs: config.deadlines.reminderBeforeHours * 60 * 60 * 1000,
   webBaseUrl: config.webBaseUrl,
 });

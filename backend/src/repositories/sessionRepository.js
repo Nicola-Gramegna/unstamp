@@ -129,17 +129,19 @@ export function createSessionRepository({ db }) {
       );
     },
 
-    async markRegistered(chainSessionId, registration, now = new Date()) {
-      await sessions.updateOne(
+    markRegistered(chainSessionId, registration, now = new Date()) {
+      return sessions.findOneAndUpdate(
         { chainSessionId, status: SESSION_STATUS.QUEUED },
         { $set: { status: SESSION_STATUS.REGISTERED, registration, updatedAt: now } },
+        { returnDocument: "after" },
       );
     },
 
-    async markRegistrationFailed(chainSessionId, registrationError, now = new Date()) {
-      await sessions.updateOne(
+    markRegistrationFailed(chainSessionId, registrationError, now = new Date()) {
+      return sessions.findOneAndUpdate(
         { chainSessionId, status: SESSION_STATUS.QUEUED },
         { $set: { status: SESSION_STATUS.FAILED, registrationError, updatedAt: now } },
+        { returnDocument: "after" },
       );
     },
   };

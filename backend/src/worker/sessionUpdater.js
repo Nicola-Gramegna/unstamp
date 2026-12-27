@@ -1,26 +1,32 @@
 // Aggiorna la sessione in base all'esito dei lavori di registrazione e revoca.
+import { SESSION_EVENT } from "../events/sessionEvents.js";
 import { REGISTER_SESSION } from "./handlers/registerSession.js";
 
-export function attachSessionUpdater({ events, sessionRepository }) {
+export function attachSessionUpdater({ events, sessionRepository, eventBus }) {
   function logError(err) {
     console.error("[worker] impossibile aggiornare la sessione:", err.message);
   }
 
-  events.on("job:done", ({ job, result }) => {
-    if (job.type !== REGISTER_SESSION) return;
-    sessionRepository
-      .markRegistered(job.payload.sessionId, {
-        txHash: result.txHash ?? null,
-        blockNumber: result.blockNumber ?? null,
-        completedAt: new Date(result.completedAt * 1000),
-        chainId: result.chainId,
-        contractAddress: result.contractAddress,
-      })
-      .catch(logError);
-  });
+  async function onRegistered({ job, result }) {
+    const session = await sessionRepository.markRegistered(job.payload.sessionId, {
+      txHash: result.txHash ?? null,
+      blockNumber: result.blockNumber ?? null,
+      completedAt: new Date(result.completedAt * 1000),
+      chainId: result.chainId,
+      contractAddress: result.contractAddress,
+    });
+    if (session) await eventBus.publish({ type: SESSION_EVENT.REGISTERED, session });
+  }
 
-  events.on("job:failed", ({ job, error }) => {
-    if (job.type !== REGISTER_SESSION) return;
-    sessionRepository.markRegistrationFailed(job.payload.sessionId, error).catch(logError);
+  async function onFailed({ job, error }) {
+    const session = await sessionRepository.markRegistrationFailed(job.payload.sessionId, error);
+    if (session) await eventBus.publish({ type: SESSION_EVENT.REGISTRATION_FAILED, session });
+  }
+
+  events.on("job:done", (info) => {
+    if (info.job.type === REGISTER_SESSION) onRegistered(info).catch(logError);
+  });
+  events.on("job:failed", (info) => {
+    if (info.job.type === REGISTER_SESSION) onFailed(info).catch(logError);
   });
 }
