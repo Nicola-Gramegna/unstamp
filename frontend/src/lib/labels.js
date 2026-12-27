@@ -4,6 +4,7 @@ export const SESSION_STATUS_LABELS = {
   queued: "In attesa di registrazione sulla blockchain",
   registered: "Registrata sulla blockchain",
   failed: "Registrazione fallita",
+  declined: "Chiusa: un invitato ha rifiutato",
 };
 
 export const PARTICIPANT_STATUS_LABELS = {

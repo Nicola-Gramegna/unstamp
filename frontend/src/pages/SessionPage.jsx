@@ -1,7 +1,7 @@
 // Pagina della sessione: documento, partecipanti, firma, cronologia e revoca.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Alert, Button, Card, Row } from "../components/ui.jsx";
+import { Alert, Button, Card, Field, inputClass, Row } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 import { hashFile } from "../lib/hash.js";
@@ -17,6 +17,7 @@ export default function SessionPage() {
   const [pdf, setPdf] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
 
   const loadSession = useCallback(async () => {
     const data = await api.getSession(id);
@@ -87,6 +88,19 @@ export default function SessionPage() {
     }
   }
 
+  async function handleDecline() {
+    setError("");
+    setBusy(true);
+    try {
+      const data = await api.declineInvitation(id, declineReason);
+      setSession(data.session);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleSign() {
     setError("");
     setBusy(true);
@@ -132,6 +146,12 @@ export default function SessionPage() {
           Hanno firmato tutti. La registrazione sulla blockchain è in corso: la pagina si aggiorna da sola.
         </Alert>
       )}
+      {session.status === "declined" && (
+        <Alert kind="warning">
+          Un invitato ha rifiutato: la sessione è chiusa e sulla blockchain non è stato scritto nulla. Per
+          riprovare, il creatore può aprire una nuova sessione.
+        </Alert>
+      )}
       {session.status === "failed" && (
         <Alert>La registrazione sulla blockchain non è riuscita: {session.registrationError}</Alert>
       )}
@@ -167,6 +187,9 @@ export default function SessionPage() {
                   ? `Ha firmato il ${formatDateTime(participant.signedAt)}`
                   : PARTICIPANT_STATUS_LABELS[participant.status]}
               </span>
+              {participant.declineReason && (
+                <span className="block text-slate-600">Motivo: {participant.declineReason}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -196,10 +219,31 @@ export default function SessionPage() {
 
       {canAccept && (
         <Card title="Invito">
-          <p className="mb-3 text-sm">Sei stato invitato a firmare questo documento.</p>
+          <p className="mb-3 text-sm">
+            Sei stato invitato a firmare questo documento. Leggilo qui sopra, poi accetta oppure rifiuta.
+          </p>
           <Button onClick={handleAccept} disabled={busy}>
             Accetta l'invito
           </Button>
+          <div className="mt-4 border-t border-slate-200 pt-4">
+            <Field label="Se rifiuti, puoi scrivere il motivo" hint="facoltativo">
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={declineReason}
+                onChange={(event) => setDeclineReason(event.target.value)}
+                className={inputClass}
+              />
+            </Field>
+            <button
+              type="button"
+              onClick={handleDecline}
+              disabled={busy}
+              className="mt-2 rounded border border-red-300 px-4 py-2 text-sm font-medium text-red-800 disabled:opacity-50"
+            >
+              Rifiuta l'invito
+            </button>
+          </div>
         </Card>
       )}
 

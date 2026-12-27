@@ -10,6 +10,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { AbiCoder, getBytes, keccak256, Wallet } from "ethers";
 import { connectToDatabase } from "../src/db/mongo.js";
 import { deployTestRegistry, TEST_CHAIN_ID, TEST_RPC_URL } from "./helpers/testChain.js";
+import { readMailbox, TEST_SMTP, uniqueAddress } from "./helpers/testMailbox.js";
 
 const BACKEND_DIR = path.join(import.meta.dirname, "..");
 const MONGO_URI = `${process.env.TEST_MONGO_SERVER ?? "mongodb://localhost:27017"}/unstamp_e2e_${randomBytes(6).toString("hex")}`;
@@ -77,6 +78,10 @@ describe("scheletro funzionante: percorso completo con i processi veri", () => {
       UPLOAD_DIR: path.join(tempDir, "uploads"),
       WORKER_PRIVATE_KEY: "",
       WORKER_POLL_INTERVAL_MS: "200",
+      SMTP_HOST: TEST_SMTP.host,
+      SMTP_PORT: String(TEST_SMTP.port),
+      WEB_BASE_URL: "http://sito.test",
+      GEMINI_API_KEY: "",
     };
     start("src/server.js", env);
     start("src/worker.js", env);
@@ -126,8 +131,8 @@ describe("scheletro funzionante: percorso completo con i processi veri", () => {
 
   it("dalla registrazione alla verifica del PDF", async () => {
     try {
-      const anna = await newUserWithWallet("Anna Finta", "anna@esempio.test");
-      const bruno = await newUserWithWallet("Bruno Inventato", "bruno@esempio.test");
+      const anna = await newUserWithWallet("Anna Finta", uniqueAddress("anna"));
+      const bruno = await newUserWithWallet("Bruno Inventato", uniqueAddress("bruno"));
 
       const documentHash = "0x" + createHash("sha256").update(PDF).digest("hex");
       const form = new FormData();
@@ -136,10 +141,17 @@ describe("scheletro funzionante: percorso completo con i processi veri", () => {
       form.append("isMedical", "false");
       form.append("invitees", JSON.stringify([bruno.email]));
       form.append("documentHash", documentHash);
+      form.append("inviteSubject", "Firmiamo il contratto di prova");
+      form.append("inviteBody", "Ciao Bruno,\nti invito a firmare il contratto.");
       form.append("document", new Blob([PDF], { type: "application/pdf" }), "contratto.pdf");
       const created = await api("/api/sessions", { method: "POST", token: anna.token, form });
       assert.equal(created.status, 201, JSON.stringify(created.body));
       const { session } = created.body;
+
+      const [invitation] = await readMailbox(bruno.email);
+      assert.ok(invitation, "l'e-mail di invito e' arrivata");
+      assert.equal(invitation.subject, "Firmiamo il contratto di prova");
+      assert.ok(invitation.text.includes(`http://sito.test/sessioni/${session.id}`));
 
       const brunoList = await api("/api/sessions", { token: bruno.token });
       assert.equal(brunoList.body.sessions[0].id, session.id);

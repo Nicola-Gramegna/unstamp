@@ -61,13 +61,33 @@ export function linkWallet({ address, signature }) {
   return request("/wallet/link", { method: "POST", body: { address, signature } });
 }
 
-export function createSession({ title, description, isMedical, invitees, documentHash, file }) {
+export function draftInvitation({ title, description, isMedical, file }) {
+  const form = new FormData();
+  form.append("title", title);
+  form.append("description", description);
+  form.append("isMedical", String(isMedical));
+  form.append("document", file);
+  return request("/sessions/invitation-draft", { method: "POST", body: form });
+}
+
+export function createSession({
+  title,
+  description,
+  isMedical,
+  invitees,
+  documentHash,
+  file,
+  inviteSubject,
+  inviteBody,
+}) {
   const form = new FormData();
   form.append("title", title);
   form.append("description", description);
   form.append("isMedical", String(isMedical));
   form.append("invitees", JSON.stringify(invitees));
   form.append("documentHash", documentHash);
+  form.append("inviteSubject", inviteSubject);
+  form.append("inviteBody", inviteBody);
   form.append("document", file);
   return request("/sessions", { method: "POST", body: form });
 }
@@ -87,6 +107,10 @@ export async function getSessionDocument(id) {
 
 export function acceptInvitation(id) {
   return request(`/sessions/${id}/accept`, { method: "POST" });
+}
+
+export function declineInvitation(id, reason) {
+  return request(`/sessions/${id}/decline`, { method: "POST", body: { reason } });
 }
 
 export function signSession(id, signature) {
