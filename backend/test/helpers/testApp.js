@@ -15,6 +15,7 @@ export const TEST_CONFIG = {
   authSecret: "segreto-usato-solo-nei-test",
   maxUploadBytes: 1024 * 1024,
   webBaseUrl: "http://sito.test",
+  deadlines: { inviteExpiryDays: 7 },
 };
 
 export async function openTestApp(overrides = {}) {

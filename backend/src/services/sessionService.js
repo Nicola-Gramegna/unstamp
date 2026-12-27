@@ -42,6 +42,7 @@ export function toPublicSession(session) {
       signedAt: participant.signedAt,
       declineReason: participant.declineReason ?? null,
     })),
+    expiresAt: session.expiresAt ?? null,
     registration: session.registration,
     registrationError: session.registrationError ?? null,
     createdAt: session.createdAt,
@@ -57,6 +58,7 @@ export function createSessionService({
   chainId,
   contractAddress,
   webBaseUrl,
+  inviteExpiryMs,
 }) {
   function sessionLink(session) {
     return `${webBaseUrl}/sessioni/${session._id}`;
@@ -240,6 +242,8 @@ export function createSessionService({
               signedAt: null,
             })),
           ],
+          expiresAt: new Date(now.getTime() + inviteExpiryMs),
+          reminderSentAt: null,
           registration: null,
           createdAt: now,
           updatedAt: now,

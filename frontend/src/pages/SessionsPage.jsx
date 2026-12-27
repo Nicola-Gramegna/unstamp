@@ -45,6 +45,9 @@ export default function SessionsPage() {
                 {me.role === "creator" ? "l'hai creata tu" : "sei stato invitato"} ·{" "}
                 {session.participants.filter((participant) => participant.signed).length} firme su{" "}
                 {session.participants.length}
+                {session.status === "collecting" && session.expiresAt
+                  ? ` · scade il ${formatDateTime(session.expiresAt)}`
+                  : ""}
               </p>
             </Link>
           </Card>

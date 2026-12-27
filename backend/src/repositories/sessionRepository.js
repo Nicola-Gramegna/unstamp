@@ -8,6 +8,7 @@ export const SESSION_STATUS = {
   REGISTERED: "registered",
   FAILED: "failed",
   DECLINED: "declined",
+  EXPIRED: "expired",
 };
 
 export const PARTICIPANT_STATUS = {
@@ -23,6 +24,7 @@ export function createSessionRepository({ db }) {
     async ensureIndexes() {
       await sessions.createIndex({ chainSessionId: 1 }, { unique: true });
       await sessions.createIndex({ "participants.email": 1 });
+      await sessions.createIndex({ status: 1, expiresAt: 1 });
     },
 
     async create(session) {
@@ -105,6 +107,26 @@ export function createSessionRepository({ db }) {
 
     async setJobId(id, jobId) {
       await sessions.updateOne({ _id: id }, { $set: { jobId } });
+    },
+
+    expireNext(now) {
+      return sessions.findOneAndUpdate(
+        { status: SESSION_STATUS.COLLECTING, expiresAt: { $lte: now } },
+        { $set: { status: SESSION_STATUS.EXPIRED, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    claimNextReminder(now, remindBefore) {
+      return sessions.findOneAndUpdate(
+        {
+          status: SESSION_STATUS.COLLECTING,
+          reminderSentAt: null,
+          expiresAt: { $gt: now, $lte: remindBefore },
+        },
+        { $set: { reminderSentAt: now, updatedAt: now } },
+        { returnDocument: "after" },
+      );
     },
 
     async markRegistered(chainSessionId, registration, now = new Date()) {

@@ -152,6 +152,12 @@ export default function SessionPage() {
           riprovare, il creatore può aprire una nuova sessione.
         </Alert>
       )}
+      {session.status === "expired" && (
+        <Alert kind="warning">
+          Il termine per firmare è passato senza le firme di tutti: la sessione è chiusa e sulla blockchain
+          non è stato scritto nulla. Per riprovare, il creatore può aprire una nuova sessione.
+        </Alert>
+      )}
       {session.status === "failed" && (
         <Alert>La registrazione sulla blockchain non è riuscita: {session.registrationError}</Alert>
       )}
@@ -160,6 +166,9 @@ export default function SessionPage() {
         <dl className="space-y-1 text-sm">
           <Row label="Stato" value={SESSION_STATUS_LABELS[session.status]} />
           <Row label="Creata il" value={formatDateTime(session.createdAt)} />
+          {collecting && session.expiresAt && (
+            <Row label="Termine per firmare" value={formatDateTime(session.expiresAt)} />
+          )}
           <Row label="File" value={session.fileName} />
           <Row label="Documento medico" value={session.isMedical ? "sì" : "no"} />
           <Row label="Impronta del documento (SHA-256)" value={session.documentHash} />

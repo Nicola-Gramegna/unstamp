@@ -50,6 +50,12 @@ export function loadConfig(env = process.env) {
     },
     webBaseUrl: env.WEB_BASE_URL || "http://localhost:5173",
 
+    deadlines: {
+      inviteExpiryDays: Number(env.INVITE_EXPIRY_DAYS || 7),
+      reminderBeforeHours: Number(env.REMINDER_BEFORE_HOURS || 24),
+      checkIntervalMs: Number(env.DEADLINE_CHECK_INTERVAL_MS || 60_000),
+    },
+
     rpcUrl: env.RPC_URL ?? "http://localhost:8545",
     chainId: Number(env.CHAIN_ID ?? 31337),
     contractAddress,

@@ -8,6 +8,7 @@ import { createJobRepository } from "./repositories/jobRepository.js";
 import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
 import { createSendEmailHandler, SEND_EMAIL } from "./worker/handlers/sendEmail.js";
+import { createDeadlineScheduler } from "./worker/deadlineScheduler.js";
 import { createJobRunner } from "./worker/jobRunner.js";
 import { attachSessionUpdater } from "./worker/sessionUpdater.js";
 
@@ -60,6 +61,13 @@ runner.events.on("job:failed", ({ job, error }) =>
   console.error(`[worker] lavoro ${job._id} fallito definitivamente: ${error}`),
 );
 
+const deadlineScheduler = createDeadlineScheduler({
+  sessionRepository,
+  jobRepository,
+  reminderBeforeMs: config.deadlines.reminderBeforeHours * 60 * 60 * 1000,
+  webBaseUrl: config.webBaseUrl,
+});
+
 let running = true;
 function stop() {
   console.log("[worker] arresto richiesto, termino il lavoro in corso...");
@@ -71,8 +79,16 @@ process.on("SIGTERM", stop);
 console.log(`[worker] avviato. Rete ${config.chainId}, contratto ${config.contractAddress}`);
 
 let lastStuckCheck = 0;
+let lastDeadlineCheck = 0;
 while (running) {
   try {
+    if (Date.now() - lastDeadlineCheck > config.deadlines.checkIntervalMs) {
+      const { expired, reminded } = await deadlineScheduler.runOnce();
+      if (expired > 0) console.log(`[worker] chiuse ${expired} sessioni scadute`);
+      if (reminded > 0) console.log(`[worker] promemoria per ${reminded} sessioni`);
+      lastDeadlineCheck = Date.now();
+    }
+
     if (Date.now() - lastStuckCheck > config.worker.stuckAfterMs) {
       const released = await jobRepository.releaseStuck(new Date(Date.now() - config.worker.stuckAfterMs));
       if (released > 0) console.warn(`[worker] rimessi in coda ${released} lavori interrotti`);

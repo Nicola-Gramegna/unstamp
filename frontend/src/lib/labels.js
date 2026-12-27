@@ -5,6 +5,7 @@ export const SESSION_STATUS_LABELS = {
   registered: "Registrata sulla blockchain",
   failed: "Registrazione fallita",
   declined: "Chiusa: un invitato ha rifiutato",
+  expired: "Scaduta: non hanno firmato tutti entro il termine",
 };
 
 export const PARTICIPANT_STATUS_LABELS = {

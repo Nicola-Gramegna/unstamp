@@ -25,6 +25,8 @@ import { createWalletService } from "./services/walletService.js";
 import { createFileStore } from "./storage/fileStore.js";
 import { extractPdfText } from "./storage/pdfText.js";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export async function createApp({ config, db, aiAdapter, registryGateway = null }) {
   const userRepository = createUserRepository({ db });
   await userRepository.ensureIndexes();
@@ -46,6 +48,7 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
     chainId: config.chainId,
     contractAddress: config.contractAddress,
     webBaseUrl: config.webBaseUrl,
+    inviteExpiryMs: config.deadlines.inviteExpiryDays * DAY_MS,
   });
   const verificationService = createVerificationService({
     registryGateway,
