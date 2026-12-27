@@ -51,6 +51,9 @@ export function createRegisterSessionHandler({ registryGateway, chainId, contrac
 
     // Se la sessione è già sulla blockchain non si invia una nuova transazione.
     const existing = await registryGateway.getRecord(sessionId);
+    if (existing.status === RECORD_STATUS.REVOKED) {
+      throw new PermanentJobError("La sessione risulta revocata: non si puo' piu' registrare");
+    }
     if (existing.status !== RECORD_STATUS.NONE) {
       if (existing.documentHash !== documentHash) {
         throw new PermanentJobError("La sessione e' gia' registrata con un altro documento");

@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getBytes, Wallet } from "ethers";
-import { buildMessageHash, recoverSigner } from "../src/blockchain/messages.js";
-import { TEST_VECTOR } from "./fixtures/testVector.js";
+import {
+  buildMessageHash,
+  buildRevokeMessageHash,
+  computeReasonsHash,
+  recoverSigner,
+} from "../src/blockchain/messages.js";
+import { REVOKE_TEST_VECTOR, TEST_VECTOR } from "./fixtures/testVector.js";
 
 describe("buildMessageHash", () => {
   it("produce il valore atteso del vettore di prova (lo stesso del contratto)", () => {
@@ -36,5 +41,22 @@ describe("recoverSigner", () => {
   it("ricava un indirizzo diverso se e' stata firmata la stringa esadecimale", async () => {
     const signature = await wallet.signMessage(messageHash);
     assert.notEqual(recoverSigner(messageHash, signature), wallet.address);
+  });
+});
+
+describe("messaggio di revoca", () => {
+  it("l'impronta dei motivi e' lo SHA-256 del testo", () => {
+    assert.equal(computeReasonsHash(REVOKE_TEST_VECTOR.reasons), REVOKE_TEST_VECTOR.expectedReasonsHash);
+    assert.notEqual(computeReasonsHash("Motivi di prova."), REVOKE_TEST_VECTOR.expectedReasonsHash);
+  });
+
+  it("produce il valore atteso del vettore di prova (lo stesso del contratto)", () => {
+    assert.equal(buildRevokeMessageHash(REVOKE_TEST_VECTOR.input), REVOKE_TEST_VECTOR.expectedMessageHash);
+  });
+
+  it("e' diverso dal messaggio di approvazione e cambia con i motivi", () => {
+    assert.notEqual(buildRevokeMessageHash(REVOKE_TEST_VECTOR.input), TEST_VECTOR.expectedMessageHash);
+    const otherReasons = { ...REVOKE_TEST_VECTOR.input, reasonsHash: computeReasonsHash("altri motivi") };
+    assert.notEqual(buildRevokeMessageHash(otherReasons), REVOKE_TEST_VECTOR.expectedMessageHash);
   });
 });

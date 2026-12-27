@@ -7,6 +7,18 @@ export function shortAddress(address) {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
 
+function toPublicRecord(record) {
+  const toDate = (seconds) => (seconds > 0 ? new Date(seconds * 1000) : null);
+  return {
+    status: record.status === RECORD_STATUS.REVOKED ? "revoked" : "completed",
+    documentHash: record.documentHash,
+    completedAt: toDate(record.completedAt),
+    revokedAt: toDate(record.revokedAt),
+    reasonsHash: record.status === RECORD_STATUS.REVOKED ? record.reasonsHash : null,
+    signers: record.signers.map(shortAddress),
+  };
+}
+
 export function createVerificationService({ registryGateway, sessionRepository, chainId, contractAddress }) {
   return {
     async getPublicStatus({ chainSessionId }) {
@@ -37,10 +49,7 @@ export function createVerificationService({ registryGateway, sessionRepository, 
         contractAddress,
         registered: true,
         missingFromChain: false,
-        status: "completed",
-        documentHash: record.documentHash,
-        completedAt: new Date(record.completedAt * 1000),
-        signers: record.signers.map(shortAddress),
+        ...toPublicRecord(record),
       };
     },
 
@@ -57,14 +66,9 @@ export function createVerificationService({ registryGateway, sessionRepository, 
       try {
         const found = await registryGateway.findRegistrationsByDocumentHash(hash);
         registrations = await Promise.all(
-          found.map(async ({ sessionId, txHash }) => {
+          found.map(async ({ sessionId, txHash, revokeTxHash }) => {
             const record = await registryGateway.getRecord(sessionId);
-            return {
-              chainSessionId: sessionId,
-              txHash,
-              completedAt: new Date(record.completedAt * 1000),
-              signers: record.signers.map(shortAddress),
-            };
+            return { chainSessionId: sessionId, txHash, revokeTxHash, ...toPublicRecord(record) };
           }),
         );
       } catch (err) {
