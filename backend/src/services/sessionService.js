@@ -5,12 +5,16 @@ import { ACTIONS, buildMessageHash, recoverSigner } from "../blockchain/messages
 import { badRequest, HttpError } from "../errors.js";
 import { PARTICIPANT_STATUS, SESSION_STATUS } from "../repositories/sessionRepository.js";
 import { REGISTER_SESSION } from "../worker/handlers/registerSession.js";
+import { SEND_EMAIL } from "../worker/handlers/sendEmail.js";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HASH_PATTERN = /^0x[0-9a-f]{64}$/;
 const MAX_TITLE_LENGTH = 120;
 const MAX_DESCRIPTION_LENGTH = 1000;
 const MAX_INVITEES = 10;
+const MAX_INVITE_SUBJECT_LENGTH = 150;
+const MAX_INVITE_BODY_LENGTH = 5000;
+const MAX_DECLINE_REASON_LENGTH = 500;
 
 const PDF_SIGNATURE = Buffer.from("%PDF-");
 
@@ -36,6 +40,7 @@ export function toPublicSession(session) {
       walletAddress: participant.walletAddress,
       signed: participant.signature !== null,
       signedAt: participant.signedAt,
+      declineReason: participant.declineReason ?? null,
     })),
     registration: session.registration,
     registrationError: session.registrationError ?? null,
@@ -43,7 +48,60 @@ export function toPublicSession(session) {
   };
 }
 
-export function createSessionService({ sessionRepository, jobRepository, fileStore, chainId, contractAddress }) {
+export function createSessionService({
+  sessionRepository,
+  jobRepository,
+  fileStore,
+  aiAdapter,
+  extractPdfText,
+  chainId,
+  contractAddress,
+  webBaseUrl,
+}) {
+  function sessionLink(session) {
+    return `${webBaseUrl}/sessioni/${session._id}`;
+  }
+
+  function queueEmail({ to, subject, text }) {
+    return jobRepository.enqueue({ type: SEND_EMAIL, payload: { to, subject, text } });
+  }
+
+  function checkInvitation({ inviteSubject, inviteBody }, { title, creatorName }) {
+    const subject = typeof inviteSubject === "string" ? inviteSubject.trim() : "";
+    const body = typeof inviteBody === "string" ? inviteBody.trim() : "";
+    if (subject.length > MAX_INVITE_SUBJECT_LENGTH) {
+      throw badRequest(`L'oggetto dell'invito puo' avere al massimo ${MAX_INVITE_SUBJECT_LENGTH} caratteri`);
+    }
+    if (body.length > MAX_INVITE_BODY_LENGTH) {
+      throw badRequest(`Il testo dell'invito puo' avere al massimo ${MAX_INVITE_BODY_LENGTH} caratteri`);
+    }
+    return {
+      subject: subject || `Invito a firmare: ${title}`,
+      body: body || `Buongiorno,\n${creatorName} ti invita a firmare il documento "${title}" con Unstamp.`,
+    };
+  }
+
+  function checkTexts({ title, description }) {
+    if (typeof title !== "string" || title.trim() === "") {
+      throw badRequest("Il titolo e' obbligatorio");
+    }
+    if (title.trim().length > MAX_TITLE_LENGTH) {
+      throw badRequest(`Il titolo puo' avere al massimo ${MAX_TITLE_LENGTH} caratteri`);
+    }
+    if (typeof description !== "string" || description.length > MAX_DESCRIPTION_LENGTH) {
+      throw badRequest(`La descrizione puo' avere al massimo ${MAX_DESCRIPTION_LENGTH} caratteri`);
+    }
+  }
+
+  function checkPdf(file) {
+    if (!file || file.buffer.length === 0) {
+      throw badRequest("Carica il documento in formato PDF");
+    }
+    if (!file.buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
+      throw badRequest("Il file caricato non e' un PDF");
+    }
+  }
+
   function checkInvitees(invitees, creatorEmail) {
     if (!Array.isArray(invitees) || invitees.length === 0) {
       throw badRequest("Indica almeno un invitato");
@@ -107,28 +165,41 @@ export function createSessionService({ sessionRepository, jobRepository, fileSto
   }
 
   return {
-    async createSession(user, { title, description, isMedical, invitees, documentHash, file }) {
+    async draftInvitation(user, { title, description, isMedical, file }) {
+      checkTexts({ title, description });
+      checkPdf(file);
+
+      const documentText = isMedical === true ? "" : await extractPdfText(file.buffer);
+
+      const draft = await aiAdapter.draftInvitation({
+        title: title.trim(),
+        description: description.trim(),
+        documentText,
+        isMedical: isMedical === true,
+        creatorName: user.name,
+      });
+      return {
+        summary: draft.summary,
+        subject: draft.subject,
+        body: draft.body,
+        source: draft.source,
+        mockReason: draft.mockReason,
+      };
+    },
+
+    async createSession(
+      user,
+      { title, description, isMedical, invitees, documentHash, file, inviteSubject, inviteBody },
+    ) {
       if (!user.walletAddress) {
         throw new HttpError(409, "Collega il wallet prima di creare una sessione");
       }
 
-      if (typeof title !== "string" || title.trim() === "") {
-        throw badRequest("Il titolo e' obbligatorio");
-      }
-      if (title.trim().length > MAX_TITLE_LENGTH) {
-        throw badRequest(`Il titolo puo' avere al massimo ${MAX_TITLE_LENGTH} caratteri`);
-      }
-      if (typeof description !== "string" || description.length > MAX_DESCRIPTION_LENGTH) {
-        throw badRequest(`La descrizione puo' avere al massimo ${MAX_DESCRIPTION_LENGTH} caratteri`);
-      }
+      checkTexts({ title, description });
       const inviteeEmails = checkInvitees(invitees, user.email);
+      const invitation = checkInvitation({ inviteSubject, inviteBody }, { title: title.trim(), creatorName: user.name });
 
-      if (!file || file.buffer.length === 0) {
-        throw badRequest("Carica il documento in formato PDF");
-      }
-      if (!file.buffer.subarray(0, PDF_SIGNATURE.length).equals(PDF_SIGNATURE)) {
-        throw badRequest("Il file caricato non e' un PDF");
-      }
+      checkPdf(file);
 
       if (typeof documentHash !== "string" || !HASH_PATTERN.test(documentHash.toLowerCase())) {
         throw badRequest("documentHash deve essere l'impronta SHA-256 del documento (0x + 64 cifre)");
@@ -173,6 +244,15 @@ export function createSessionService({ sessionRepository, jobRepository, fileSto
           createdAt: now,
           updatedAt: now,
         });
+        const footer = [
+          "",
+          "---",
+          `Per leggere il documento e rispondere all'invito apri: ${sessionLink(session)}`,
+          "Se non hai ancora un account, registrati con questo stesso indirizzo e-mail: troverai l'invito nella tua area.",
+        ].join("\n");
+        for (const email of inviteeEmails) {
+          await queueEmail({ to: email, subject: invitation.subject, text: `${invitation.body}\n${footer}` });
+        }
         return { session: toPublicSession(session) };
       } catch (err) {
         await fileStore.remove(fileId);
@@ -196,6 +276,40 @@ export function createSessionService({ sessionRepository, jobRepository, fileSto
         PARTICIPANT_STATUS.ACCEPTED,
       );
       if (!updated) throw changedMeanwhile();
+      return { session: toPublicSession(updated) };
+    },
+
+    async declineInvitation(user, sessionId, { reason }) {
+      const session = await findForParticipant(user, sessionId);
+      if (session.status !== SESSION_STATUS.COLLECTING) {
+        throw new HttpError(409, "La sessione non accetta piu' risposte agli inviti");
+      }
+      if (participantOf(session, user).status !== PARTICIPANT_STATUS.INVITED) {
+        throw new HttpError(409, "Hai gia' risposto a questo invito");
+      }
+      if (reason !== undefined && typeof reason !== "string") {
+        throw badRequest("Il motivo deve essere un testo");
+      }
+      const declineReason = (reason ?? "").trim();
+      if (declineReason.length > MAX_DECLINE_REASON_LENGTH) {
+        throw badRequest(`Il motivo puo' avere al massimo ${MAX_DECLINE_REASON_LENGTH} caratteri`);
+      }
+
+      const updated = await sessionRepository.declineInvitation(session._id, user.email, declineReason);
+      if (!updated) throw changedMeanwhile();
+
+      const creator = updated.participants.find((participant) => participant.role === "creator");
+      await queueEmail({
+        to: creator.email,
+        subject: `Invito rifiutato: ${updated.title}`,
+        text: [
+          `${user.email} ha rifiutato l'invito a firmare "${updated.title}".`,
+          declineReason ? `Motivo: ${declineReason}` : "Non ha indicato un motivo.",
+          "",
+          "La sessione e' stata chiusa: sulla blockchain non e' stato scritto nulla.",
+          `Dettagli: ${sessionLink(updated)}`,
+        ].join("\n"),
+      });
       return { session: toPublicSession(updated) };
     },
 

@@ -23,8 +23,9 @@ import { createSignatureService } from "./services/signatureService.js";
 import { createVerificationService } from "./services/verificationService.js";
 import { createWalletService } from "./services/walletService.js";
 import { createFileStore } from "./storage/fileStore.js";
+import { extractPdfText } from "./storage/pdfText.js";
 
-export async function createApp({ config, db, registryGateway = null }) {
+export async function createApp({ config, db, aiAdapter, registryGateway = null }) {
   const userRepository = createUserRepository({ db });
   await userRepository.ensureIndexes();
   const sessionRepository = createSessionRepository({ db });
@@ -40,8 +41,11 @@ export async function createApp({ config, db, registryGateway = null }) {
     sessionRepository,
     jobRepository,
     fileStore,
+    aiAdapter,
+    extractPdfText,
     chainId: config.chainId,
     contractAddress: config.contractAddress,
+    webBaseUrl: config.webBaseUrl,
   });
   const verificationService = createVerificationService({
     registryGateway,

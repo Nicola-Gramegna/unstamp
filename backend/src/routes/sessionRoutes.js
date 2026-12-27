@@ -12,10 +12,12 @@ export function createSessionRoutes({ sessionController, requireAuth, maxUploadB
   const router = Router();
   router.use(requireAuth);
   router.post("/", upload.single("document"), sessionController.create);
+  router.post("/invitation-draft", upload.single("document"), sessionController.draftInvitation);
   router.get("/", sessionController.list);
   router.get("/:id", sessionController.get);
   router.get("/:id/document", sessionController.document);
   router.post("/:id/accept", sessionController.accept);
+  router.post("/:id/decline", sessionController.decline);
   router.post("/:id/sign", sessionController.sign);
   return router;
 }

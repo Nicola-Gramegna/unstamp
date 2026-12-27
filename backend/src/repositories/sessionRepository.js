@@ -7,6 +7,7 @@ export const SESSION_STATUS = {
   QUEUED: "queued",
   REGISTERED: "registered",
   FAILED: "failed",
+  DECLINED: "declined",
 };
 
 export const PARTICIPANT_STATUS = {
@@ -50,6 +51,25 @@ export function createSessionRepository({ db }) {
           participants: { $elemMatch: { email, status: fromStatus } },
         },
         { $set: { "participants.$.status": toStatus, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    declineInvitation(id, email, declineReason, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        {
+          _id: id,
+          status: SESSION_STATUS.COLLECTING,
+          participants: { $elemMatch: { email, status: PARTICIPANT_STATUS.INVITED } },
+        },
+        {
+          $set: {
+            status: SESSION_STATUS.DECLINED,
+            "participants.$.status": PARTICIPANT_STATUS.DECLINED,
+            "participants.$.declineReason": declineReason,
+            updatedAt: now,
+          },
+        },
         { returnDocument: "after" },
       );
     },

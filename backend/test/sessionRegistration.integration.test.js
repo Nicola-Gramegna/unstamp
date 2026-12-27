@@ -9,6 +9,7 @@ import { createJobRepository } from "../src/repositories/jobRepository.js";
 import { createSessionRepository } from "../src/repositories/sessionRepository.js";
 import { computeDocumentHash } from "../src/services/sessionService.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "../src/worker/handlers/registerSession.js";
+import { createSendEmailHandler, SEND_EMAIL } from "../src/worker/handlers/sendEmail.js";
 import { createJobRunner } from "../src/worker/jobRunner.js";
 import { attachSessionUpdater } from "../src/worker/sessionUpdater.js";
 import { bearer, openTestApp, registerTestUserWithWallet } from "./helpers/testApp.js";
@@ -30,6 +31,7 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
     });
     app = testApp.app;
 
+    const fakeMailer = { send: async () => ({ messageId: "prova" }) };
     registryGateway = createRegistryGateway({
       rpcUrl: TEST_RPC_URL,
       chainId: TEST_CHAIN_ID,
@@ -44,6 +46,7 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
           chainId: TEST_CHAIN_ID,
           contractAddress: chain.contractAddress,
         }),
+        [SEND_EMAIL]: createSendEmailHandler({ mailer: fakeMailer }),
       },
     });
     attachSessionUpdater({
@@ -89,6 +92,11 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
     return { creator, invitee, session };
   }
 
+  async function runAllJobs() {
+    while (await runner.runOnce()) {
+    }
+  }
+
   async function waitForStatusChange(token, sessionId) {
     for (let attempt = 0; attempt < 50; attempt += 1) {
       const { body } = await request(app).get(`/api/sessions/${sessionId}`).set(bearer(token)).expect(200);
@@ -101,7 +109,7 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
   it("registra la sessione e salva il riferimento", async () => {
     const { creator, invitee, session } = await fullySignedSession();
 
-    assert.equal(await runner.runOnce(), true);
+    await runAllJobs();
     const updated = await waitForStatusChange(creator.token, session.id);
 
     assert.equal(updated.status, "registered");
@@ -125,7 +133,7 @@ describe("dalla firma alla registrazione sulla blockchain", () => {
     const signatures = [job.payload.signatures[1], job.payload.signatures[1]];
     await jobs.updateOne({ _id: job._id }, { $set: { "payload.signatures": signatures } });
 
-    assert.equal(await runner.runOnce(), true);
+    await runAllJobs();
     const updated = await waitForStatusChange(creator.token, session.id);
 
     assert.equal(updated.status, "failed");

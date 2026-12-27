@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Wallet } from "ethers";
 import request from "supertest";
+import { createAiAdapter } from "../../src/ai/aiAdapter.js";
 import { createApp } from "../../src/app.js";
 import { TEST_VECTOR } from "../fixtures/testVector.js";
 import { openTestDatabase } from "./testDatabase.js";
@@ -13,13 +14,15 @@ export const TEST_CONFIG = {
   contractAddress: TEST_VECTOR.input.contractAddress,
   authSecret: "segreto-usato-solo-nei-test",
   maxUploadBytes: 1024 * 1024,
+  webBaseUrl: "http://sito.test",
 };
 
 export async function openTestApp(overrides = {}) {
   const testDb = await openTestDatabase();
   const uploadDir = await mkdtemp(path.join(os.tmpdir(), "unstamp-test-"));
   const config = { ...TEST_CONFIG, uploadDir, ...overrides.config };
-  const app = await createApp({ config, db: testDb.db, ...overrides.deps });
+  const aiAdapter = createAiAdapter({ apiKey: null });
+  const app = await createApp({ config, db: testDb.db, aiAdapter, ...overrides.deps });
   return {
     app,
     db: testDb.db,

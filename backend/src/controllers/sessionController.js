@@ -4,7 +4,8 @@ import { badRequest } from "../errors.js";
 export function createSessionController({ sessionService }) {
   return {
     async create(req, res) {
-      const { title, description = "", isMedical, invitees, documentHash } = req.body ?? {};
+      const { title, description = "", isMedical, invitees, documentHash, inviteSubject, inviteBody } =
+        req.body ?? {};
 
       let inviteeList;
       try {
@@ -19,9 +20,22 @@ export function createSessionController({ sessionService }) {
         isMedical: isMedical === "true",
         invitees: inviteeList,
         documentHash,
+        inviteSubject,
+        inviteBody,
         file: req.file ? { buffer: req.file.buffer, name: req.file.originalname } : null,
       });
       res.status(201).json(result);
+    },
+
+    async draftInvitation(req, res) {
+      const { title, description = "", isMedical } = req.body ?? {};
+      const draft = await sessionService.draftInvitation(req.user, {
+        title,
+        description,
+        isMedical: isMedical === "true",
+        file: req.file ? { buffer: req.file.buffer, name: req.file.originalname } : null,
+      });
+      res.json(draft);
     },
 
     async list(req, res) {
@@ -34,6 +48,11 @@ export function createSessionController({ sessionService }) {
 
     async accept(req, res) {
       res.json(await sessionService.acceptInvitation(req.user, req.params.id));
+    },
+
+    async decline(req, res) {
+      const { reason } = req.body ?? {};
+      res.json(await sessionService.declineInvitation(req.user, req.params.id, { reason }));
     },
 
     async sign(req, res) {
