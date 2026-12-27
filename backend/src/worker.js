@@ -1,5 +1,6 @@
 // Punto di avvio del worker: esegue i lavori della coda e controlla le scadenze.
 import { setTimeout as sleep } from "node:timers/promises";
+import { createAiAdapter } from "./ai/aiAdapter.js";
 import { createRegistryGateway } from "./blockchain/registryGateway.js";
 import { loadConfig } from "./config.js";
 import { connectToDatabase } from "./db/mongo.js";
@@ -11,9 +12,12 @@ import { createEventRepository } from "./repositories/eventRepository.js";
 import { createJobRepository } from "./repositories/jobRepository.js";
 import { createNotificationRepository } from "./repositories/notificationRepository.js";
 import { createSessionRepository } from "./repositories/sessionRepository.js";
+import { createFileStore } from "./storage/fileStore.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
 import { createSendEmailHandler, SEND_EMAIL } from "./worker/handlers/sendEmail.js";
 import { createDeadlineScheduler } from "./worker/deadlineScheduler.js";
+import { attachFinalizationTrigger } from "./worker/finalizationTrigger.js";
+import { createFinalizeSessionHandler, FINALIZE_SESSION } from "./worker/handlers/finalizeSession.js";
 import { createJobRunner } from "./worker/jobRunner.js";
 import { attachSessionUpdater } from "./worker/sessionUpdater.js";
 
@@ -48,6 +52,10 @@ await notificationRepository.ensureIndexes();
 const eventBus = createSessionEventBus();
 attachEventLogger({ bus: eventBus, eventRepository });
 attachNotifier({ bus: eventBus, notificationRepository });
+attachFinalizationTrigger({ bus: eventBus, jobRepository });
+
+const fileStore = createFileStore({ directory: config.uploadDir });
+const aiAdapter = createAiAdapter(config.ai);
 
 const runner = createJobRunner({
   jobRepository,
@@ -59,10 +67,26 @@ const runner = createJobRunner({
       contractAddress: config.contractAddress,
     }),
     [SEND_EMAIL]: createSendEmailHandler({ mailer }),
+    [FINALIZE_SESSION]: createFinalizeSessionHandler({
+      sessionRepository,
+      eventRepository,
+      fileStore,
+      aiAdapter,
+      mailer,
+      eventBus,
+      webBaseUrl: config.webBaseUrl,
+    }),
   },
 });
 
 attachSessionUpdater({ events: runner.events, sessionRepository, eventBus });
+runner.events.on("job:done", ({ job }) => {
+  if (job.type === SEND_EMAIL) {
+    jobRepository
+      .eraseEmailContent(job._id)
+      .catch((err) => console.error("[worker] testo dell'e-mail non cancellato:", err.message));
+  }
+});
 runner.events.on("job:done", ({ job }) => console.log(`[worker] lavoro ${job._id} (${job.type}) completato`));
 runner.events.on("job:retry", ({ job, error, nextAttemptAt }) =>
   console.warn(

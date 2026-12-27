@@ -30,6 +30,8 @@ const EVENT_TEXTS = {
   registration_failed: () => "La registrazione sulla blockchain non è riuscita.",
   expired: () => "Il termine è passato senza le firme di tutti: la sessione è scaduta.",
   reminder_sent: () => "Inviato un promemoria a chi non ha ancora firmato.",
+  final_email_sent: () =>
+    "E-mail finale inviata a tutti i partecipanti (documento e attestato); documento cancellato dal server.",
 };
 
 export function describeEvent(event) {

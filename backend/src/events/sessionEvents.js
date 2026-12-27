@@ -9,6 +9,7 @@ export const SESSION_EVENT = {
   REGISTRATION_FAILED: "registration_failed",
   EXPIRED: "expired",
   REMINDER_SENT: "reminder_sent",
+  FINALIZED: "final_email_sent",
 };
 
 export function createSessionEventBus() {

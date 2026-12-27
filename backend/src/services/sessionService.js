@@ -46,6 +46,7 @@ export function toPublicSession(session) {
     expiresAt: session.expiresAt ?? null,
     registration: session.registration,
     registrationError: session.registrationError ?? null,
+    finalizedAt: session.finalizedAt ?? null,
     createdAt: session.createdAt,
   };
 }

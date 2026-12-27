@@ -199,6 +199,43 @@ describe("scheletro funzionante: percorso completo con i processi veri", () => {
       const tamperedHash = "0x" + createHash("sha256").update(tampered).digest("hex");
       const notFound = await api(`/api/verify/${tamperedHash}`);
       assert.equal(notFound.body.registered, false);
+
+      for (let attempt = 0; attempt < 150; attempt += 1) {
+        current = (await api(`/api/sessions/${session.id}`, { token: anna.token })).body.session;
+        if (current.finalizedAt) break;
+        await sleep(200);
+      }
+      assert.ok(current.finalizedAt, "la sessione e' stata chiusa");
+
+      for (const person of [anna, bruno]) {
+        const messages = await readMailbox(person.email, { atLeast: person === bruno ? 2 : 1 });
+        const finalEmail = messages.find((message) => message.subject.startsWith("Documento firmato e registrato"));
+        assert.ok(finalEmail, `e-mail finale arrivata a ${person.email}`);
+        assert.deepEqual(finalEmail.attachments, ["contratto.pdf", "attestato-unstamp.pdf"]);
+        assert.ok(finalEmail.text.includes(current.registration.txHash));
+      }
+
+      assert.equal(current.fileAvailable, false);
+      const gone = await api(`/api/sessions/${session.id}/document`, { token: anna.token });
+      assert.equal(gone.status, 410);
+      assert.equal((await api(`/api/verify/${documentHash}`)).body.registered, true);
+
+      const feed = await api(`/api/sessions/${session.id}/events`, { token: bruno.token });
+      assert.equal(feed.body.events.at(-1).type, "final_email_sent");
+
+      const { client, db } = await connectToDatabase(MONGO_URI);
+      try {
+        let withText = 1;
+        for (let attempt = 0; attempt < 25 && withText > 0; attempt += 1) {
+          withText = await db
+            .collection("jobs")
+            .countDocuments({ type: "send_email", status: "done", "payload.text": { $exists: true } });
+          if (withText > 0) await sleep(200);
+        }
+        assert.equal(withText, 0);
+      } finally {
+        await client.close();
+      }
     } catch (err) {
       console.error(logs.join(""));
       throw err;

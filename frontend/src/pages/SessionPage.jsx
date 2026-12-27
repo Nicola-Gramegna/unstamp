@@ -53,11 +53,13 @@ export default function SessionPage() {
   }, [id, documentHash, fileAvailable]);
 
   const status = session?.status;
+  const finalizedAt = session?.finalizedAt;
   useEffect(() => {
-    if (status !== "collecting" && status !== "queued") return undefined;
+    const waitingForFinalEmail = status === "registered" && !finalizedAt;
+    if (status !== "collecting" && status !== "queued" && !waitingForFinalEmail) return undefined;
     const timer = setInterval(() => loadSession().catch(() => {}), 4000);
     return () => clearInterval(timer);
-  }, [status, loadSession]);
+  }, [status, finalizedAt, loadSession]);
 
   if (!session) {
     return error ? <Alert>{error}</Alert> : <p className="text-sm text-slate-500">Caricamento…</p>;
@@ -142,6 +144,19 @@ export default function SessionPage() {
             Verifica un documento
           </Link>
           .
+        </Alert>
+      )}
+      {session.status === "registered" && !session.finalizedAt && (
+        <Alert kind="info">
+          Sta per partire l'e-mail finale con il documento e l'attestato. Subito dopo il documento verrà
+          cancellato dal server.
+        </Alert>
+      )}
+      {session.finalizedAt && (
+        <Alert kind="info">
+          Il {formatDateTime(session.finalizedAt)} ogni partecipante ha ricevuto per e-mail il documento e
+          l'attestato con il codice QR. Il documento è stato cancellato dal server: la copia da conservare è
+          quella ricevuta per e-mail.
         </Alert>
       )}
       {session.status === "queued" && (

@@ -109,6 +109,18 @@ export function createSessionRepository({ db }) {
       await sessions.updateOne({ _id: id }, { $set: { jobId } });
     },
 
+    async addFinalEmailRecipient(id, email) {
+      await sessions.updateOne({ _id: id }, { $addToSet: { finalEmailSentTo: email } });
+    },
+
+    markFinalized(id, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { _id: id },
+        { $set: { fileId: null, finalizedAt: now, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
     expireNext(now) {
       return sessions.findOneAndUpdate(
         { status: SESSION_STATUS.COLLECTING, expiresAt: { $lte: now } },

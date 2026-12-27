@@ -93,6 +93,10 @@ export function createJobRepository({ db }) {
       return modifiedCount;
     },
 
+    async eraseEmailContent(id) {
+      await jobs.updateOne({ _id: id }, { $unset: { "payload.subject": "", "payload.text": "" } });
+    },
+
     async findById(id) {
       return jobs.findOne({ _id: new ObjectId(id) });
     },

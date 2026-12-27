@@ -165,6 +165,34 @@ describe("aiAdapter: con Gemini (client finto)", () => {
   });
 });
 
+describe("aiAdapter: riassunto finale", () => {
+  const input = {
+    title: "Contratto di affitto",
+    eventLines: ["12/11/26, 10:00 - anna@esempio.test ha firmato il documento."],
+  };
+
+  it("senza chiave restituisce la cronologia come riassunto di esempio", async () => {
+    const adapter = createAiAdapter({ apiKey: "" });
+    const result = await adapter.summarizeEvents(input);
+    assert.equal(result.source, AI_SOURCE.MOCK);
+    assert.match(result.summary, /Contratto di affitto/);
+    assert.match(result.summary, /anna@esempio.test ha firmato/);
+  });
+
+  it("con Gemini restituisce il riassunto del modello", async () => {
+    const adapter = createAiAdapter({ client: fakeClient(() => ({ output_text: JSON.stringify({ summary: "Hanno firmato tutti." }) })) });
+    const result = await adapter.summarizeEvents(input);
+    assert.equal(result.source, AI_SOURCE.GEMINI);
+    assert.equal(result.summary, "Hanno firmato tutti.");
+  });
+
+  it("se Gemini risponde senza riassunto si usa quello di esempio", async () => {
+    const adapter = createAiAdapter({ client: fakeClient(() => ({ output_text: JSON.stringify({ summary: "  " }) })) });
+    const result = await adapter.summarizeEvents(input);
+    assert.equal(result.source, AI_SOURCE.MOCK);
+  });
+});
+
 describe("buildInvitationPrompt", () => {
   it("taglia i documenti molto lunghi", () => {
     const prompt = buildInvitationPrompt({ ...invitation, documentText: "x".repeat(50_000) });

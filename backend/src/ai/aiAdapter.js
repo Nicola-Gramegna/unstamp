@@ -18,6 +18,14 @@ const INVITATION_SCHEMA = {
   required: ["summary", "subject", "body"],
 };
 
+const SUMMARY_SCHEMA = {
+  type: "object",
+  properties: {
+    summary: { type: "string", description: "Riassunto di cio' che e' successo, in poche frasi." },
+  },
+  required: ["summary"],
+};
+
 const SYSTEM_INSTRUCTION =
   "Sei l'assistente di Unstamp, una web app per firmare documenti insieme. " +
   "Scrivi in italiano, in modo chiaro e cortese. Non inventare dati che non ti vengono forniti. " +
@@ -85,6 +93,30 @@ export function createAiAdapter({
         buildMock: () => mockInvitation({ title, description, creatorName }),
       });
     },
+
+    async summarizeEvents({ title, eventLines }) {
+      return askOrFallback({
+        prompt: buildSummaryPrompt({ title, eventLines }),
+        schema: SUMMARY_SCHEMA,
+        isValid: (answer) => typeof answer?.summary === "string" && answer.summary.trim() !== "",
+        buildMock: () => mockSummary({ title, eventLines }),
+      });
+    },
+  };
+}
+
+export function buildSummaryPrompt({ title, eventLines }) {
+  return [
+    `Riassumi in tre o quattro frasi che cosa e' successo nella sessione di firma "${title}" su Unstamp.`,
+    "Usa solo i fatti dell'elenco, in ordine, senza aggiungerne altri.",
+    "Cronologia:",
+    ...eventLines,
+  ].join("\n");
+}
+
+function mockSummary({ title, eventLines }) {
+  return {
+    summary: [`Cronologia della sessione "${title}":`, ...eventLines.map((line) => `- ${line}`)].join("\n"),
   };
 }
 
