@@ -1,5 +1,6 @@
 // Verifica pubblica di un documento tramite la sua impronta.
 import { useState } from "react";
+import { Link } from "react-router";
 import { Alert, Card, Field, Row } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { hashFile } from "../lib/hash.js";
@@ -30,6 +31,9 @@ export default function VerifyPage() {
     }
   }
 
+  const registrations = result?.registrations ?? [];
+  const hasValid = registrations.some((registration) => registration.status === "completed");
+
   return (
     <div className="space-y-4">
       <Card title="Verifica un documento">
@@ -52,26 +56,49 @@ export default function VerifyPage() {
 
       {error && <Alert>{error}</Alert>}
 
-      {result?.registered && (
-        <>
-          <Alert kind="success">
-            Documento integro: la sua impronta è registrata sulla blockchain. Il file è identico a quello
-            firmato.
-          </Alert>
-          {result.registrations.map((registration) => (
-            <Card key={registration.chainSessionId} title="Registrazione">
-              <dl className="space-y-1 text-sm">
-                <Row label="Registrata il" value={formatDateTime(registration.completedAt)} />
-                <Row label="Firmatari" value={registration.signers.join(", ")} />
-                <Row label="Id della sessione" value={registration.chainSessionId} />
-                <Row label="Transazione" value={registration.txHash} />
-                <Row label="Contratto" value={result.contractAddress} />
-                <Row label="Rete (chainId)" value={String(result.chainId)} />
-              </dl>
-            </Card>
-          ))}
-        </>
+      {result?.registered && hasValid && (
+        <Alert kind="success">
+          Documento integro: la sua impronta è registrata sulla blockchain. Il file è identico a quello
+          firmato.
+        </Alert>
       )}
+      {result?.registered && !hasValid && (
+        <Alert kind="warning">
+          Il file è identico a quello firmato, ma la firma è stata <strong>revocata</strong> con l'accordo di
+          tutti i firmatari: il documento non è più valido.
+        </Alert>
+      )}
+
+      {registrations.map((registration) => (
+        <Card
+          key={registration.chainSessionId}
+          title={registration.status === "revoked" ? "Registrazione revocata" : "Registrazione"}
+        >
+          <dl className="space-y-1 text-sm">
+            <Row label="Stato" value={registration.status === "revoked" ? "Revocata" : "Completata"} />
+            {registration.completedAt && (
+              <Row label="Registrata il" value={formatDateTime(registration.completedAt)} />
+            )}
+            {registration.revokedAt && <Row label="Revocata il" value={formatDateTime(registration.revokedAt)} />}
+            <Row label="Firmatari" value={registration.signers.join(", ")} />
+            <Row label="Id della sessione" value={registration.chainSessionId} />
+            {registration.txHash && <Row label="Transazione di registrazione" value={registration.txHash} />}
+            {registration.revokeTxHash && (
+              <Row label="Transazione di revoca" value={registration.revokeTxHash} />
+            )}
+            {registration.reasonsHash && (
+              <Row label="Impronta dei motivi della revoca" value={registration.reasonsHash} />
+            )}
+            <Row label="Contratto" value={result.contractAddress} />
+            <Row label="Rete (chainId)" value={String(result.chainId)} />
+          </dl>
+          <p className="mt-2 text-sm">
+            <Link to={`/verifica/${registration.chainSessionId}`} className="underline">
+              Apri la pagina pubblica di questa registrazione
+            </Link>
+          </p>
+        </Card>
+      ))}
 
       {result && !result.registered && result.missingFromChain && (
         <Alert kind="warning">

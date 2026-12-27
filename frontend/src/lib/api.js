@@ -121,6 +121,18 @@ export function cancelSession(id) {
   return request(`/sessions/${id}/cancel`, { method: "POST" });
 }
 
+export function proposeRevocation(id, { reasons, signature }) {
+  return request(`/sessions/${id}/revocation`, { method: "POST", body: { reasons, signature } });
+}
+
+export function confirmRevocation(id, signature) {
+  return request(`/sessions/${id}/revocation/confirm`, { method: "POST", body: { signature } });
+}
+
+export function withdrawRevocation(id) {
+  return request(`/sessions/${id}/revocation`, { method: "DELETE" });
+}
+
 export function signSession(id, signature) {
   return request(`/sessions/${id}/sign`, { method: "POST", body: { signature } });
 }

@@ -14,9 +14,11 @@ import { createNotificationRepository } from "./repositories/notificationReposit
 import { createSessionRepository } from "./repositories/sessionRepository.js";
 import { createFileStore } from "./storage/fileStore.js";
 import { createRegisterSessionHandler, REGISTER_SESSION } from "./worker/handlers/registerSession.js";
+import { createRevokeSessionHandler, REVOKE_SESSION } from "./worker/handlers/revokeSession.js";
 import { createSendEmailHandler, SEND_EMAIL } from "./worker/handlers/sendEmail.js";
 import { createDeadlineScheduler } from "./worker/deadlineScheduler.js";
 import { attachFinalizationTrigger } from "./worker/finalizationTrigger.js";
+import { createFinalizeRevocationHandler, FINALIZE_REVOCATION } from "./worker/handlers/finalizeRevocation.js";
 import { createFinalizeSessionHandler, FINALIZE_SESSION } from "./worker/handlers/finalizeSession.js";
 import { createJobRunner } from "./worker/jobRunner.js";
 import { attachSessionUpdater } from "./worker/sessionUpdater.js";
@@ -66,7 +68,21 @@ const runner = createJobRunner({
       chainId: config.chainId,
       contractAddress: config.contractAddress,
     }),
+    [REVOKE_SESSION]: createRevokeSessionHandler({
+      registryGateway,
+      chainId: config.chainId,
+      contractAddress: config.contractAddress,
+    }),
     [SEND_EMAIL]: createSendEmailHandler({ mailer }),
+    [FINALIZE_REVOCATION]: createFinalizeRevocationHandler({
+      sessionRepository,
+      eventRepository,
+      fileStore,
+      aiAdapter,
+      mailer,
+      eventBus,
+      webBaseUrl: config.webBaseUrl,
+    }),
     [FINALIZE_SESSION]: createFinalizeSessionHandler({
       sessionRepository,
       eventRepository,

@@ -39,14 +39,23 @@ export default function PublicStatusPage() {
 
       {status.registered && (
         <>
-          <Alert kind="success">
-            Questa sessione di firma è registrata sulla blockchain: tutti i firmatari indicati hanno
-            firmato il documento con l'impronta riportata qui sotto.
-          </Alert>
+          {status.status === "revoked" ? (
+            <Alert kind="warning">
+              Questa sessione di firma è stata <strong>revocata</strong> con l'accordo di tutti i firmatari
+              indicati: il documento con l'impronta riportata qui sotto non è più valido.
+            </Alert>
+          ) : (
+            <Alert kind="success">
+              Questa sessione di firma è registrata sulla blockchain: tutti i firmatari indicati hanno
+              firmato il documento con l'impronta riportata qui sotto.
+            </Alert>
+          )}
           <Card title="Dati pubblici">
             <dl className="space-y-1 text-sm">
-              <Row label="Stato" value="Completata" />
-              <Row label="Registrata il" value={formatDateTime(status.completedAt)} />
+              <Row label="Stato" value={status.status === "revoked" ? "Revocata" : "Completata"} />
+              {status.completedAt && <Row label="Registrata il" value={formatDateTime(status.completedAt)} />}
+              {status.revokedAt && <Row label="Revocata il" value={formatDateTime(status.revokedAt)} />}
+              {status.reasonsHash && <Row label="Impronta dei motivi della revoca" value={status.reasonsHash} />}
               <Row label="Firmatari" value={status.signers.join(", ")} />
               <Row label="Impronta del documento (SHA-256)" value={status.documentHash} />
               <Row label="Id della sessione" value={status.chainSessionId} />

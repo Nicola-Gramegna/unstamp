@@ -4,6 +4,7 @@ import multer from "multer";
 import { createTokenService } from "./auth/tokens.js";
 import { createAuthController } from "./controllers/authController.js";
 import { createNotificationController } from "./controllers/notificationController.js";
+import { createRevocationController } from "./controllers/revocationController.js";
 import { createSessionController } from "./controllers/sessionController.js";
 import { createSignatureController } from "./controllers/signatureController.js";
 import { createVerificationController } from "./controllers/verificationController.js";
@@ -26,6 +27,7 @@ import { createVerificationRoutes } from "./routes/verificationRoutes.js";
 import { createWalletRoutes } from "./routes/walletRoutes.js";
 import { createAuthService } from "./services/authService.js";
 import { createNotificationService } from "./services/notificationService.js";
+import { createRevocationService } from "./services/revocationService.js";
 import { createSessionService } from "./services/sessionService.js";
 import { createSignatureService } from "./services/signatureService.js";
 import { createVerificationService } from "./services/verificationService.js";
@@ -68,6 +70,14 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
     webBaseUrl: config.webBaseUrl,
     inviteExpiryMs: config.deadlines.inviteExpiryDays * DAY_MS,
   });
+  const revocationService = createRevocationService({
+    sessionRepository,
+    jobRepository,
+    eventBus,
+    chainId: config.chainId,
+    contractAddress: config.contractAddress,
+    webBaseUrl: config.webBaseUrl,
+  });
   const notificationService = createNotificationService({ notificationRepository });
   const verificationService = createVerificationService({
     registryGateway,
@@ -83,6 +93,7 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
   const authController = createAuthController({ authService });
   const walletController = createWalletController({ walletService });
   const sessionController = createSessionController({ sessionService });
+  const revocationController = createRevocationController({ revocationService });
   const notificationController = createNotificationController({ notificationService });
   const signatureController = createSignatureController({ signatureService });
   const verificationController = createVerificationController({ verificationService });
@@ -104,7 +115,12 @@ export async function createApp({ config, db, aiAdapter, registryGateway = null 
   app.use("/api/wallet", createWalletRoutes({ walletController, requireAuth }));
   app.use(
     "/api/sessions",
-    createSessionRoutes({ sessionController, requireAuth, maxUploadBytes: config.maxUploadBytes }),
+    createSessionRoutes({
+      sessionController,
+      revocationController,
+      requireAuth,
+      maxUploadBytes: config.maxUploadBytes,
+    }),
   );
   app.use("/api/notifications", createNotificationRoutes({ notificationController, requireAuth }));
   app.use("/api/verify", createVerificationRoutes({ verificationController }));

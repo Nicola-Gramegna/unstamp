@@ -10,6 +10,11 @@ export const SESSION_EVENT = {
   REGISTRATION_FAILED: "registration_failed",
   EXPIRED: "expired",
   REMINDER_SENT: "reminder_sent",
+  REVOCATION_PROPOSED: "revocation_proposed",
+  REVOCATION_CONFIRMED: "revocation_confirmed",
+  REVOCATION_WITHDRAWN: "revocation_withdrawn",
+  REVOKED: "revoked",
+  REVOCATION_FAILED: "revocation_failed",
   FINALIZED: "final_email_sent",
 };
 

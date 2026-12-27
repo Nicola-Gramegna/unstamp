@@ -23,6 +23,23 @@ export function computeDocumentHash(buffer) {
   return "0x" + createHash("sha256").update(buffer).digest("hex");
 }
 
+function toPublicRevocation(revocation) {
+  if (!revocation) return null;
+  return {
+    proposedBy: revocation.proposedBy,
+    proposedAt: revocation.proposedAt,
+    reasons: revocation.reasons ?? null,
+    reasonsHash: revocation.reasonsHash,
+    requiredSigners: revocation.signers,
+    confirmedBy: revocation.signatures.map((entry) => entry.email),
+    txHash: revocation.txHash ?? null,
+    blockNumber: revocation.blockNumber ?? null,
+    revokedAt: revocation.revokedAt ?? null,
+    error: revocation.error ?? null,
+    finalizedAt: revocation.finalizedAt ?? null,
+  };
+}
+
 export function toPublicSession(session) {
   return {
     id: String(session._id),
@@ -47,6 +64,7 @@ export function toPublicSession(session) {
     registration: session.registration,
     registrationError: session.registrationError ?? null,
     finalizedAt: session.finalizedAt ?? null,
+    revocation: toPublicRevocation(session.revocation),
     createdAt: session.createdAt,
   };
 }

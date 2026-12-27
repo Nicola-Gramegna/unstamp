@@ -10,6 +10,10 @@ export const SESSION_STATUS = {
   DECLINED: "declined",
   EXPIRED: "expired",
   CANCELLED: "cancelled",
+  REVOCATION_PROPOSED: "revocation_proposed",
+  REVOCATION_QUEUED: "revocation_queued",
+  REVOKED: "revoked",
+  REVOCATION_FAILED: "revocation_failed",
 };
 
 export const PARTICIPANT_STATUS = {
@@ -128,6 +132,80 @@ export function createSessionRepository({ db }) {
 
     async setJobId(id, jobId) {
       await sessions.updateOne({ _id: id }, { $set: { jobId } });
+    },
+
+    proposeRevocation(session, revocation, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { _id: session._id, status: session.status, updatedAt: session.updatedAt },
+        { $set: { status: SESSION_STATUS.REVOCATION_PROPOSED, revocation, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    addRevocationSignature(id, entry, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        {
+          _id: id,
+          status: SESSION_STATUS.REVOCATION_PROPOSED,
+          "revocation.signatures.email": { $ne: entry.email },
+        },
+        { $push: { "revocation.signatures": entry }, $set: { updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    markRevocationQueued(id, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { _id: id, status: SESSION_STATUS.REVOCATION_PROPOSED },
+        { $set: { status: SESSION_STATUS.REVOCATION_QUEUED, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    withdrawRevocation(id, previousStatus, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { _id: id, status: SESSION_STATUS.REVOCATION_PROPOSED },
+        { $set: { status: previousStatus, updatedAt: now }, $unset: { revocation: "" } },
+        { returnDocument: "after" },
+      );
+    },
+
+    markRevoked(chainSessionId, reference, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { chainSessionId, status: SESSION_STATUS.REVOCATION_QUEUED },
+        {
+          $set: {
+            status: SESSION_STATUS.REVOKED,
+            "revocation.txHash": reference.txHash,
+            "revocation.blockNumber": reference.blockNumber,
+            "revocation.revokedAt": reference.revokedAt,
+            "revocation.chainId": reference.chainId,
+            "revocation.contractAddress": reference.contractAddress,
+            updatedAt: now,
+          },
+        },
+        { returnDocument: "after" },
+      );
+    },
+
+    markRevocationFailed(chainSessionId, error, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { chainSessionId, status: SESSION_STATUS.REVOCATION_QUEUED },
+        { $set: { status: SESSION_STATUS.REVOCATION_FAILED, "revocation.error": error, updatedAt: now } },
+        { returnDocument: "after" },
+      );
+    },
+
+    async addRevocationEmailRecipient(id, email) {
+      await sessions.updateOne({ _id: id }, { $addToSet: { "revocation.emailSentTo": email } });
+    },
+
+    finalizeRevocation(id, now = new Date()) {
+      return sessions.findOneAndUpdate(
+        { _id: id },
+        { $set: { fileId: null, "revocation.finalizedAt": now, updatedAt: now }, $unset: { "revocation.reasons": "" } },
+        { returnDocument: "after" },
+      );
     },
 
     async addFinalEmailRecipient(id, email) {

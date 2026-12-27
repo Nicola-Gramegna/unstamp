@@ -12,6 +12,11 @@ const TEXTS = {
   [SESSION_EVENT.REGISTRATION_FAILED]: () => "La registrazione sulla blockchain non e' riuscita.",
   [SESSION_EVENT.EXPIRED]: () => "La sessione e' scaduta senza le firme di tutti.",
   [SESSION_EVENT.REMINDER_SENT]: () => "Inviato un promemoria a chi non aveva ancora firmato.",
+  [SESSION_EVENT.REVOCATION_PROPOSED]: (who) => `${who} ha proposto la revoca.`,
+  [SESSION_EVENT.REVOCATION_CONFIRMED]: (who) => `${who} ha confermato la revoca.`,
+  [SESSION_EVENT.REVOCATION_WITHDRAWN]: (who) => `${who} ha ritirato la proposta di revoca.`,
+  [SESSION_EVENT.REVOKED]: () => "La revoca e' stata registrata sulla blockchain.",
+  [SESSION_EVENT.REVOCATION_FAILED]: () => "La registrazione della revoca sulla blockchain non e' riuscita.",
   [SESSION_EVENT.FINALIZED]: () => "E-mail finale inviata; documento cancellato dal server.",
 };
 

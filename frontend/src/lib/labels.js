@@ -7,6 +7,10 @@ export const SESSION_STATUS_LABELS = {
   declined: "Chiusa: un invitato ha rifiutato",
   expired: "Scaduta: non hanno firmato tutti entro il termine",
   cancelled: "Annullata dal creatore",
+  revocation_proposed: "Revoca proposta: in attesa delle conferme",
+  revocation_queued: "Revoca in attesa di registrazione sulla blockchain",
+  revoked: "Revocata",
+  revocation_failed: "Registrazione della revoca fallita",
 };
 
 export const PARTICIPANT_STATUS_LABELS = {
@@ -32,8 +36,13 @@ const EVENT_TEXTS = {
   registration_failed: () => "La registrazione sulla blockchain non è riuscita.",
   expired: () => "Il termine è passato senza le firme di tutti: la sessione è scaduta.",
   reminder_sent: () => "Inviato un promemoria a chi non ha ancora firmato.",
+  revocation_proposed: (who) => `${who} ha proposto la revoca.`,
+  revocation_confirmed: (who) => `${who} ha confermato la revoca.`,
+  revocation_withdrawn: (who) => `${who} ha ritirato la proposta di revoca.`,
+  revoked: () => "La revoca è stata registrata sulla blockchain.",
+  revocation_failed: () => "La registrazione della revoca sulla blockchain non è riuscita.",
   final_email_sent: () =>
-    "E-mail finale inviata a tutti i partecipanti (documento e attestato); documento cancellato dal server.",
+    "E-mail finale inviata a tutti i partecipanti; dati temporanei cancellati dal server.",
 };
 
 export function describeEvent(event) {

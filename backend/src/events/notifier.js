@@ -25,6 +25,21 @@ export function describeNotification({ type, session, actorEmail }) {
       return { recipients: everyone, text: `La registrazione di ${title} sulla blockchain non e' riuscita.` };
     case SESSION_EVENT.EXPIRED:
       return { recipients: everyone, text: `La sessione ${title} e' scaduta senza le firme di tutti.` };
+    case SESSION_EVENT.REVOCATION_PROPOSED: {
+      const mustConfirm = session.revocation.signers.filter((email) => email !== actorEmail);
+      return {
+        recipients: mustConfirm,
+        text: `${actorEmail} propone di revocare ${title}: serve la tua conferma.`,
+      };
+    }
+    case SESSION_EVENT.REVOCATION_CONFIRMED:
+      return { recipients: others, text: `${actorEmail} ha confermato la revoca di ${title}.` };
+    case SESSION_EVENT.REVOCATION_WITHDRAWN:
+      return { recipients: others, text: `${actorEmail} ha ritirato la proposta di revoca di ${title}.` };
+    case SESSION_EVENT.REVOKED:
+      return { recipients: everyone, text: `La sessione ${title} e' stata revocata.` };
+    case SESSION_EVENT.REVOCATION_FAILED:
+      return { recipients: everyone, text: `La registrazione della revoca di ${title} non e' riuscita.` };
     case SESSION_EVENT.REMINDER_SENT: {
       const waiting = session.participants
         .filter((participant) => participant.signature === null)

@@ -1,6 +1,7 @@
 // Pagina della sessione: documento, partecipanti, firma, cronologia e revoca.
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
+import RevocationPanel from "../components/RevocationPanel.jsx";
 import SessionFeed from "../components/SessionFeed.jsx";
 import { Alert, Button, Card, Field, inputClass, Row } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
@@ -56,7 +57,10 @@ export default function SessionPage() {
   const finalizedAt = session?.finalizedAt;
   useEffect(() => {
     const waitingForFinalEmail = status === "registered" && !finalizedAt;
-    if (status !== "collecting" && status !== "queued" && !waitingForFinalEmail) return undefined;
+    const revocationInProgress = status === "revocation_proposed" || status === "revocation_queued";
+    if (status !== "collecting" && status !== "queued" && !waitingForFinalEmail && !revocationInProgress) {
+      return undefined;
+    }
     const timer = setInterval(() => loadSession().catch(() => {}), 4000);
     return () => clearInterval(timer);
   }, [status, finalizedAt, loadSession]);
@@ -327,6 +331,8 @@ export default function SessionPage() {
           </Button>
         </Card>
       )}
+
+      <RevocationPanel session={session} user={user} config={config} onChanged={loadSession} />
 
       {canCancel && (
         <Card title="Annulla la sessione">

@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { AbiCoder, getBytes, keccak256, Wallet } from "ethers";
+import { AbiCoder, getBytes, keccak256, sha256, toUtf8Bytes, Wallet } from "ethers";
 import { connectToDatabase } from "../src/db/mongo.js";
 import { deployTestRegistry, TEST_CHAIN_ID, TEST_RPC_URL } from "./helpers/testChain.js";
 import { readMailbox, TEST_SMTP, uniqueAddress } from "./helpers/testMailbox.js";
@@ -235,6 +235,51 @@ describe("scheletro funzionante: percorso completo con i processi veri", () => {
         assert.equal(withText, 0);
       } finally {
         await client.close();
+      }
+
+      const reasons = "Il contratto riportava un importo sbagliato (motivo inventato).";
+      const reasonsHash = sha256(toUtf8Bytes(reasons));
+      const revokeMessageHash = keccak256(
+        AbiCoder.defaultAbiCoder().encode(
+          ["string", "bytes32", "bytes32", "bytes32", "uint256", "address"],
+          ["REVOKE", session.chainSessionId, session.documentHash, reasonsHash, config.chainId, config.contractAddress],
+        ),
+      );
+      const proposed = await api(`/api/sessions/${session.id}/revocation`, {
+        method: "POST",
+        token: anna.token,
+        json: { reasons, signature: await anna.wallet.signMessage(getBytes(revokeMessageHash)) },
+      });
+      assert.equal(proposed.status, 201, JSON.stringify(proposed.body));
+      assert.equal(proposed.body.session.status, "revocation_proposed");
+      const confirmedRevocation = await api(`/api/sessions/${session.id}/revocation/confirm`, {
+        method: "POST",
+        token: bruno.token,
+        json: { signature: await bruno.wallet.signMessage(getBytes(revokeMessageHash)) },
+      });
+      assert.equal(confirmedRevocation.status, 200, JSON.stringify(confirmedRevocation.body));
+
+      for (let attempt = 0; attempt < 150; attempt += 1) {
+        current = (await api(`/api/sessions/${session.id}`, { token: bruno.token })).body.session;
+        if (current.revocation?.finalizedAt || current.status === "revocation_failed") break;
+        await sleep(200);
+      }
+      assert.equal(current.status, "revoked", current.revocation?.error ?? "");
+      assert.match(current.revocation.txHash, /^0x[0-9a-f]{64}$/);
+      assert.equal(current.revocation.reasons, null);
+      assert.equal(current.revocation.reasonsHash, reasonsHash);
+
+      const publicStatus = await api(`/api/verify/session/${session.chainSessionId}`);
+      assert.equal(publicStatus.body.status, "revoked");
+      assert.equal(publicStatus.body.reasonsHash, reasonsHash);
+      const verifiedAgain = await api(`/api/verify/${documentHash}`);
+      assert.equal(verifiedAgain.body.registrations[0].status, "revoked");
+
+      for (const person of [anna, bruno]) {
+        const messages = await readMailbox(person.email, { atLeast: person === bruno ? 4 : 2 });
+        const revocationEmail = messages.find((message) => message.subject.startsWith("Sessione revocata"));
+        assert.ok(revocationEmail, `e-mail di revoca arrivata a ${person.email}`);
+        assert.ok(revocationEmail.text.includes(reasons));
       }
     } catch (err) {
       console.error(logs.join(""));

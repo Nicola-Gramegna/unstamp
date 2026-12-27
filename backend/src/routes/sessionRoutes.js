@@ -2,7 +2,7 @@
 import { Router } from "express";
 import multer from "multer";
 
-export function createSessionRoutes({ sessionController, requireAuth, maxUploadBytes }) {
+export function createSessionRoutes({ sessionController, revocationController, requireAuth, maxUploadBytes }) {
   const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: maxUploadBytes, files: 1 },
@@ -21,5 +21,8 @@ export function createSessionRoutes({ sessionController, requireAuth, maxUploadB
   router.post("/:id/decline", sessionController.decline);
   router.post("/:id/cancel", sessionController.cancel);
   router.post("/:id/sign", sessionController.sign);
+  router.post("/:id/revocation", revocationController.propose);
+  router.post("/:id/revocation/confirm", revocationController.confirm);
+  router.delete("/:id/revocation", revocationController.withdraw);
   return router;
 }
