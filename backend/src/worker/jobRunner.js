@@ -9,6 +9,17 @@ export function retryDelayMs(attempts, baseDelayMs) {
   return baseDelayMs * 2 ** (attempts - 1);
 }
 
+// Testo dell'errore da salvare nel lavoro. Alcuni errori di rete arrivano senza testo
+// (per esempio quando "localhost" ha sia un indirizzo IPv6 sia uno IPv4): si usano allora
+// i testi degli errori interni o il codice.
+export function describeError(err) {
+  if (err?.message) return err.message;
+  if (Array.isArray(err?.errors) && err.errors.length > 0) {
+    return err.errors.map((inner) => inner?.message || String(inner)).join("; ");
+  }
+  return err?.code || String(err);
+}
+
 export function createJobRunner({ jobRepository, handlers, baseDelayMs = 5000, now = () => new Date() }) {
   const events = new EventEmitter();
 
@@ -32,7 +43,7 @@ export function createJobRunner({ jobRepository, handlers, baseDelayMs = 5000, n
   }
 
   async function handleFailure(job, err) {
-    const message = err?.message ?? String(err);
+    const message = describeError(err);
     const noMoreAttempts = job.attempts >= job.maxAttempts;
 
     if (err instanceof PermanentJobError || noMoreAttempts) {
