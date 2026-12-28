@@ -5,6 +5,7 @@ import { Alert, Button, Card, Field, inputClass, Row } from "../components/ui.js
 import * as api from "../lib/api.js";
 import { hashFile } from "../lib/hash.js";
 import { parseInvitees } from "../lib/invitees.js";
+import { isImageFile, photoToPdfFile } from "../lib/photoToPdf.js";
 
 export default function NewSessionPage() {
   const navigate = useNavigate();
@@ -14,6 +15,7 @@ export default function NewSessionPage() {
   const [inviteesText, setInviteesText] = useState("");
   const [file, setFile] = useState(null);
   const [documentHash, setDocumentHash] = useState("");
+  const [fromPhoto, setFromPhoto] = useState(false);
   const [draft, setDraft] = useState(null);
   const [inviteSubject, setInviteSubject] = useState("");
   const [inviteBody, setInviteBody] = useState("");
@@ -22,8 +24,20 @@ export default function NewSessionPage() {
 
   async function handleFileChange(event) {
     const chosen = event.target.files[0] ?? null;
-    setFile(chosen);
-    setDocumentHash(chosen ? await hashFile(chosen) : "");
+    setError("");
+    setFile(null);
+    setDocumentHash("");
+    setFromPhoto(false);
+    if (!chosen) return;
+    try {
+      const isPhoto = isImageFile(chosen);
+      const pdfFile = isPhoto ? await photoToPdfFile(chosen) : chosen;
+      setFile(pdfFile);
+      setFromPhoto(isPhoto);
+      setDocumentHash(await hashFile(pdfFile));
+    } catch (err) {
+      setError(err.message);
+    }
   }
 
   async function handleDraft(event) {
@@ -70,15 +84,22 @@ export default function NewSessionPage() {
       <div className={draft ? "hidden" : ""}>
         <Card title="Nuova sessione di firma (passo 1 di 2)">
           <form onSubmit={handleDraft} className="space-y-4">
-            <Field label="Documento" hint="un file PDF, al massimo 10 MB">
+            <Field label="Documento" hint="un PDF (al massimo 10 MB) oppure una foto del documento">
               <input
                 type="file"
-                accept="application/pdf"
+                accept="application/pdf,image/*"
                 required
                 onChange={handleFileChange}
                 className="text-sm"
               />
             </Field>
+            {fromPhoto && file && (
+              <Alert kind="info">
+                La foto è stata convertita in PDF qui nel browser ({file.name}, {Math.ceil(file.size / 1024)} kB):
+                al server arriva solo il PDF, la foto resta sul tuo dispositivo. È questo PDF il documento che
+                verrà firmato.
+              </Alert>
+            )}
             {documentHash && (
               <dl className="text-sm">
                 <Row label="Impronta del documento (SHA-256)" value={documentHash} />
