@@ -1,10 +1,11 @@
 // Pannello della revoca nella pagina della sessione.
+import { Check, Clock, Undo2 } from "lucide-react";
 import { useState } from "react";
 import * as api from "../lib/api.js";
 import { formatDateTime } from "../lib/labels.js";
 import { buildRevokeMessageHash, computeReasonsHash } from "../lib/messages.js";
 import { connectWallet, isWalletAvailable, readableWalletError, signMessageHash } from "../lib/wallet.js";
-import { Alert, Button, Card, Field, inputClass, Row } from "./ui.jsx";
+import { Alert, Button, Card, dataListClass, Field, inputClass, Row } from "./ui.jsx";
 
 export default function RevocationPanel({ session, user, config, onChanged }) {
   const [reasons, setReasons] = useState("");
@@ -72,9 +73,9 @@ export default function RevocationPanel({ session, user, config, onChanged }) {
   if (!revocation) {
     if (!canPropose || !config) return null;
     return (
-      <Card title="Revoca">
-        <form onSubmit={handlePropose} className="space-y-3">
-          <p className="text-sm">
+      <Card title="Revoca" icon={Undo2}>
+        <form onSubmit={handlePropose} className="space-y-4">
+          <p className="text-sm leading-relaxed text-inchiostro-2">
             Dopo una firma la sessione non si può più annullare: si può <strong>revocare</strong>, se sono
             d'accordo tutti quelli che hanno firmato. Scrivi i motivi: gli altri firmatari li leggeranno e
             dovranno confermare con il loro wallet. Sulla blockchain andrà solo l'impronta dei motivi, non il
@@ -91,13 +92,15 @@ export default function RevocationPanel({ session, user, config, onChanged }) {
             />
           </Field>
           {error && <Alert>{error}</Alert>}
-          <button
+          <Button
             type="submit"
+            variant="danger"
+            icon={Undo2}
+            loading={busy}
             disabled={busy || reasons.trim() === "" || !isWalletAvailable()}
-            className="rounded border border-red-300 px-4 py-2 text-sm font-medium text-red-800 disabled:opacity-50"
           >
             Proponi la revoca e firma con MetaMask
-          </button>
+          </Button>
         </form>
       </Card>
     );
@@ -111,8 +114,8 @@ export default function RevocationPanel({ session, user, config, onChanged }) {
   const reasonsMatch = revocation.reasons === null || computeReasonsHash(revocation.reasons) === revocation.reasonsHash;
 
   return (
-    <Card title="Revoca">
-      <div className="space-y-3 text-sm">
+    <Card title="Revoca" icon={Undo2} className="!border-avviso/40">
+      <div className="space-y-5 text-sm">
         {session.status === "revocation_proposed" && (
           <Alert kind="warning">
             È stata proposta la revoca di questa sessione. Avviene solo se la confermano tutti i firmatari.
@@ -134,7 +137,7 @@ export default function RevocationPanel({ session, user, config, onChanged }) {
           <Alert>La registrazione della revoca sulla blockchain non è riuscita: {revocation.error}</Alert>
         )}
 
-        <dl className="space-y-1">
+        <dl className={dataListClass}>
           <Row label="Proposta da" value={revocation.proposedBy} />
           <Row label="Proposta il" value={formatDateTime(revocation.proposedAt)} />
           <Row label="Impronta dei motivi (SHA-256)" value={revocation.reasonsHash} />
@@ -143,43 +146,61 @@ export default function RevocationPanel({ session, user, config, onChanged }) {
         </dl>
 
         <div>
-          <p className="font-medium">Motivi</p>
+          <p className="font-semibold">Motivi</p>
           {revocation.reasons === null ? (
-            <p className="text-slate-600">
+            <p className="mt-1.5 text-inchiostro-2">
               Il testo dei motivi è stato cancellato dal server dopo l'e-mail di revoca: resta la sua impronta.
             </p>
           ) : (
-            <p className="whitespace-pre-line text-slate-700">{revocation.reasons}</p>
+            <p className="mt-1.5 rounded-r-xl border-l-4 border-avviso bg-avviso-chiaro/50 px-4 py-3 leading-relaxed whitespace-pre-line text-inchiostro">
+              {revocation.reasons}
+            </p>
           )}
         </div>
 
         <div>
-          <p className="font-medium">Conferme dei firmatari</p>
-          <ul>
-            {revocation.requiredSigners.map((email) => (
-              <li key={email}>
-                {email}: {revocation.confirmedBy.includes(email) ? "ha confermato" : "in attesa"}
-              </li>
-            ))}
+          <p className="font-semibold">Conferme dei firmatari</p>
+          <ul className="mt-1.5 space-y-1.5">
+            {revocation.requiredSigners.map((email) => {
+              const confirmed = revocation.confirmedBy.includes(email);
+              return (
+                <li key={email} className="flex items-center gap-2 rounded-lg bg-carta px-3 py-2">
+                  {confirmed ? (
+                    <Check className="h-4 w-4 shrink-0 text-ok" aria-hidden="true" />
+                  ) : (
+                    <Clock className="h-4 w-4 shrink-0 text-inchiostro-3" aria-hidden="true" />
+                  )}
+                  <span className="min-w-0 break-all">
+                    {email}: {confirmed ? "ha confermato" : "in attesa"}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </div>
 
         {!reasonsMatch && <Alert>Attenzione: i motivi mostrati NON corrispondono all'impronta. Non confermare.</Alert>}
         {error && <Alert>{error}</Alert>}
 
-        {iMustConfirm && (
-          <Button
-            variant="confirm"
-            onClick={handleConfirm}
-            disabled={busy || !config || !reasonsMatch || !isWalletAvailable()}
-          >
-            Conferma la revoca con MetaMask
-          </Button>
-        )}
-        {iProposed && (
-          <button type="button" onClick={handleWithdraw} disabled={busy} className="block underline">
-            Ritira la proposta di revoca
-          </button>
+        {(iMustConfirm || iProposed) && (
+          <div className="flex flex-wrap items-center gap-5 border-t border-dashed border-riga pt-5">
+            {iMustConfirm && (
+              <Button
+                variant="confirm"
+                icon={Check}
+                loading={busy}
+                onClick={handleConfirm}
+                disabled={busy || !config || !reasonsMatch || !isWalletAvailable()}
+              >
+                Conferma la revoca con MetaMask
+              </Button>
+            )}
+            {iProposed && (
+              <Button variant="link" onClick={handleWithdraw} disabled={busy}>
+                Ritira la proposta di revoca
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </Card>

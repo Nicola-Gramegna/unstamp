@@ -1,5 +1,8 @@
 // Pagina di prova della firma con MetaMask.
+import { Check, PenLine, Wallet } from "lucide-react";
 import { useEffect, useState } from "react";
+import Verdict from "../components/Verdict.jsx";
+import { Alert, Button, Card, dataListClass, PageHeader, Row } from "../components/ui.jsx";
 import { getConfig, verifySignature } from "../lib/api.js";
 import { buildMessageHash } from "../lib/messages.js";
 import { connectWallet, isWalletAvailable, signMessageHash } from "../lib/wallet.js";
@@ -65,42 +68,35 @@ export default function SignDemoPage() {
   }
 
   return (
-    <section className="space-y-6">
-      <div>
-        <h2 className="text-lg font-semibold">Prova della firma</h2>
-        <p className="text-sm text-slate-600">
-          Collega MetaMask e firma un messaggio di esempio. Firmare è gratuito: non parte nessuna
-          transazione e non servono fondi.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        eyebrow="Pagina tecnica · prova della firma"
+        title="Prova della firma"
+        description="Collega MetaMask e firma un messaggio di esempio. Firmare è gratuito: non parte nessuna transazione e non servono fondi."
+      />
 
       {!isWalletAvailable() && (
-        <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          MetaMask non trovato. Installa l'estensione nel browser e ricarica la pagina.
-        </p>
+        <Alert kind="warning">MetaMask non trovato. Installa l'estensione nel browser e ricarica la pagina.</Alert>
       )}
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <h3 className="font-medium">1. Collega il wallet</h3>
+      <Card title="1. Collega il wallet" icon={Wallet}>
         {address ? (
-          <p className="mt-2 text-sm">
-            Collegato: <code className="break-all">{address}</code>
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-chiaro px-2.5 py-1 text-xs font-semibold text-ok">
+              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+              Collegato:
+            </span>
+            <code className="font-mono text-xs break-all">{address}</code>
           </p>
         ) : (
-          <button
-            type="button"
-            onClick={handleConnect}
-            disabled={busy || !isWalletAvailable()}
-            className="mt-3 rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
+          <Button icon={Wallet} loading={busy} onClick={handleConnect} disabled={busy || !isWalletAvailable()}>
             Collega MetaMask
-          </button>
+          </Button>
         )}
-      </div>
+      </Card>
 
-      <div className="rounded-lg border border-slate-200 bg-white p-4">
-        <h3 className="font-medium">2. Firma il messaggio</h3>
-        <dl className="mt-2 space-y-1 text-sm">
+      <Card title="2. Firma il messaggio" icon={PenLine}>
+        <dl className={`rounded-xl border border-dashed border-inchiostro/25 bg-carta/70 px-4 ${dataListClass}`}>
           <Row label="Azione" value="SIGN (approvo il documento)" />
           <Row label="Sessione" value={DEMO_SESSION_ID} />
           <Row label="Impronta del documento" value={DEMO_DOCUMENT_HASH} />
@@ -108,48 +104,36 @@ export default function SignDemoPage() {
           <Row label="Contratto" value={config?.contractAddress ?? "…"} />
           <Row label="Messaggio da firmare" value={messageHash || "…"} />
         </dl>
-        <button
-          type="button"
+        <Button
+          variant="confirm"
+          icon={PenLine}
+          loading={busy && Boolean(address)}
           onClick={handleSign}
           disabled={busy || !address || !messageHash}
-          className="mt-3 rounded bg-emerald-700 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+          className="mt-4"
         >
           Firma con MetaMask
-        </button>
-      </div>
+        </Button>
+      </Card>
 
       {result && (
-        <div
-          className={`rounded-lg border p-4 text-sm ${
-            result.valid
-              ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-              : "border-red-300 bg-red-50 text-red-900"
-          }`}
-        >
-          <h3 className="font-medium">
-            3. {result.valid ? "Firma valida: l'API l'ha verificata." : "Firma NON valida."}
-          </h3>
-          <dl className="mt-2 space-y-1">
-            <Row label="Indirizzo ricavato dalla firma" value={result.recovered ?? "nessuno"} />
-            <Row label="Firma" value={signature} />
-          </dl>
+        <div className="space-y-4">
+          <Verdict
+            kind={result.valid ? "success" : "error"}
+            title={`3. ${result.valid ? "Firma valida: l'API l'ha verificata." : "Firma NON valida."}`}
+          >
+            Qui sotto: l'indirizzo ricavato dalla firma e la firma stessa.
+          </Verdict>
+          <Card>
+            <dl className={dataListClass}>
+              <Row label="Indirizzo ricavato dalla firma" value={result.recovered ?? "nessuno"} />
+              <Row label="Firma" value={signature} />
+            </dl>
+          </Card>
         </div>
       )}
 
-      {error && (
-        <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900">
-          {error}
-        </p>
-      )}
-    </section>
-  );
-}
-
-function Row({ label, value }) {
-  return (
-    <div>
-      <dt className="inline text-slate-500">{label}: </dt>
-      <dd className="inline break-all font-mono text-xs">{value}</dd>
+      {error && <Alert>{error}</Alert>}
     </div>
   );
 }

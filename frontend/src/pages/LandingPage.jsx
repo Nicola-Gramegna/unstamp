@@ -61,12 +61,12 @@ export default function LandingPage() {
   const { user } = useAuth();
 
   return (
-    <div>
+    <div className="overflow-x-clip">
       <section className="puntinato border-b border-riga">
         <div className="mx-auto grid max-w-6xl items-center gap-14 px-5 py-16 sm:py-24 lg:grid-cols-[1.15fr_1fr]">
           <div className="animate-entra">
             <Eyebrow className="!text-timbro">Web app · Blockchain · Progetto didattico</Eyebrow>
-            <h1 className="mt-5 font-display text-6xl leading-[0.95] font-semibold tracking-tight sm:text-7xl lg:text-[5.5rem]">
+            <h1 className="mt-5 font-display text-5xl leading-[0.95] font-semibold tracking-tight sm:text-7xl lg:text-[5.5rem]">
               Firma insieme.
               <br />
               <em className="font-normal text-timbro">Senza timbri.</em>
@@ -270,7 +270,7 @@ function HeroDocument() {
           sha-256 · 0x13af1ea7b00084eecc1f13099114ed2da86ff9bb…
         </p>
 
-        <div className="absolute -top-8 -right-6 animate-timbra [animation-delay:700ms] sm:-right-10">
+        <div className="absolute -top-8 -right-3 animate-timbra [animation-delay:700ms] sm:-right-10">
           <svg viewBox="0 0 120 120" className="h-32 w-32 text-timbro drop-shadow-sm">
             <defs>
               <path id="giro-sigillo" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1 -88 0" />

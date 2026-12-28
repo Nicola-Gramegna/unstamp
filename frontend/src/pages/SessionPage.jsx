@@ -1,9 +1,24 @@
 // Pagina della sessione: documento, partecipanti, firma, cronologia e revoca.
+import { ArrowLeft, Ban, Check, Clock, Download, FileText, Hourglass, MailCheck, MailX, PenLine, Database, UsersRound, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import RevocationPanel from "../components/RevocationPanel.jsx";
 import SessionFeed from "../components/SessionFeed.jsx";
-import { Alert, Button, Card, Field, inputClass, Row, VerifiedBadge } from "../components/ui.jsx";
+import StatusBadge from "../components/StatusBadge.jsx";
+import {
+  Alert,
+  Avatar,
+  Button,
+  Card,
+  dataListClass,
+  Field,
+  inputClass,
+  Loading,
+  PageHeader,
+  Row,
+  SkeletonList,
+  VerifiedBadge,
+} from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 import { hashFile } from "../lib/hash.js";
@@ -68,7 +83,7 @@ export default function SessionPage() {
   }, [status, finalizedAt, loadSession]);
 
   if (!session) {
-    return error ? <Alert>{error}</Alert> : <p className="text-sm text-slate-500">Caricamento…</p>;
+    return error ? <Alert>{error}</Alert> : <SkeletonList rows={3} />;
   }
 
   const me = session.participants.find((participant) => participant.email === user.email);
@@ -149,15 +164,34 @@ export default function SessionPage() {
     }
   }
 
+  const signedCount = session.participants.filter((participant) => participant.signed).length;
+
   return (
-    <div className="space-y-4">
-      <div>
-        <Link to="/sessioni" className="text-sm underline">
-          ← I miei documenti
-        </Link>
-        <h2 className="mt-2 text-lg font-semibold">{session.title}</h2>
-        {session.description && <p className="text-sm text-slate-600">{session.description}</p>}
-      </div>
+    <div className="space-y-6">
+      <Link
+        to="/sessioni"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-inchiostro-2 transition hover:text-timbro"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        I miei documenti
+      </Link>
+
+      <PageHeader eyebrow="Sessione di firma" title={session.title} description={session.description}>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <StatusBadge status={session.status} />
+          <div className="flex items-center gap-2.5">
+            <div className="h-1.5 w-28 overflow-hidden rounded-full bg-carta-scura">
+              <div
+                className="h-full rounded-full bg-timbro transition-all duration-500"
+                style={{ width: `${(signedCount / session.participants.length) * 100}%` }}
+              />
+            </div>
+            <span className="font-mono text-xs text-inchiostro-3">
+              {signedCount} firme su {session.participants.length}
+            </span>
+          </div>
+        </div>
+      </PageHeader>
 
       {session.status === "registered" && (
         <Alert kind="success">
@@ -209,160 +243,184 @@ export default function SessionPage() {
         <Alert>La registrazione sulla blockchain non è riuscita: {session.registrationError}</Alert>
       )}
 
-      <Card title="Dati della sessione">
-        <dl className="space-y-1 text-sm">
-          <Row label="Stato" value={SESSION_STATUS_LABELS[session.status]} />
-          <Row label="Creata il" value={formatDateTime(session.createdAt)} />
-          {collecting && session.expiresAt && (
-            <Row label="Termine per firmare" value={formatDateTime(session.expiresAt)} />
-          )}
-          <Row label="File" value={session.fileName} />
-          <Row label="Documento medico" value={session.isMedical ? "sì" : "no"} />
-          <Row label="Impronta del documento (SHA-256)" value={session.documentHash} />
-          <Row label="Id della sessione sulla blockchain" value={session.chainSessionId} />
-          {session.registration && (
-            <>
-              <Row label="Registrata il" value={formatDateTime(session.registration.completedAt)} />
-              <Row label="Transazione" value={session.registration.txHash ?? "non disponibile"} />
-              <Row label="Blocco" value={String(session.registration.blockNumber ?? "non disponibile")} />
-              <Row label="Contratto" value={session.registration.contractAddress} />
-            </>
-          )}
-        </dl>
-      </Card>
-
-      <Card title="Partecipanti">
-        <ul className="space-y-2 text-sm">
-          {session.participants.map((participant) => (
-            <li key={participant.email}>
-              <span className="font-medium">{participant.email}</span>
-              {verifiedEmails.includes(participant.email) && (
-                <span className="ml-2">
-                  <VerifiedBadge />
-                </span>
-              )}
-              {participant.role === "creator" && <span className="text-slate-500"> (creatore)</span>}
-              {participant.email === user.email && <span className="text-slate-500"> (tu)</span>}
-              <span className="block text-slate-600">
-                {participant.signed
-                  ? `Ha firmato il ${formatDateTime(participant.signedAt)}`
-                  : PARTICIPANT_STATUS_LABELS[participant.status]}
-              </span>
-              {participant.declineReason && (
-                <span className="block text-slate-600">Motivo: {participant.declineReason}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Card>
-
-      <SessionFeed events={events} />
-
-      <Card title="Documento">
-        {!session.fileAvailable && (
-          <p className="text-sm text-slate-600">Il documento non è più conservato sul server.</p>
-        )}
-        {session.fileAvailable && !pdf && <p className="text-sm text-slate-500">Caricamento del PDF…</p>}
-        {pdf && (
-          <div className="space-y-3">
-            {pdf.hashMatches ? (
-              <Alert kind="success">
-                L'impronta del file che stai leggendo corrisponde a quella della sessione.
-              </Alert>
-            ) : (
-              <Alert>Attenzione: il file ricevuto NON corrisponde all'impronta della sessione. Non firmare.</Alert>
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="space-y-6">
+          <Card title="Documento" icon={FileText}>
+            {!session.fileAvailable && (
+              <p className="flex items-center gap-3 rounded-xl border-2 border-dashed border-riga p-5 text-sm text-inchiostro-2">
+                <Ban className="h-5 w-5 shrink-0 text-inchiostro-3" aria-hidden="true" />
+                Il documento non è più conservato sul server.
+              </p>
             )}
-            <iframe title="Documento da firmare" src={pdf.url} className="h-[32rem] w-full rounded border" />
-            <a href={pdf.url} download={session.fileName} className="text-sm underline">
-              Scarica il PDF
-            </a>
-          </div>
-        )}
-      </Card>
+            {session.fileAvailable && !pdf && <Loading>Caricamento del PDF…</Loading>}
+            {pdf && (
+              <div className="space-y-4">
+                {pdf.hashMatches ? (
+                  <Alert kind="success">
+                    L'impronta del file che stai leggendo corrisponde a quella della sessione.
+                  </Alert>
+                ) : (
+                  <Alert>Attenzione: il file ricevuto NON corrisponde all'impronta della sessione. Non firmare.</Alert>
+                )}
+                <iframe
+                  title="Documento da firmare"
+                  src={pdf.url}
+                  className="h-[36rem] w-full rounded-xl border border-riga bg-white"
+                />
+                <a
+                  href={pdf.url}
+                  download={session.fileName}
+                  className="inline-flex items-center gap-2 text-sm font-semibold text-timbro underline decoration-timbro/40 underline-offset-4 hover:decoration-timbro"
+                >
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                  Scarica il PDF
+                </a>
+              </div>
+            )}
+          </Card>
 
-      {canAccept && (
-        <Card title="Invito">
-          <p className="mb-3 text-sm">
-            Sei stato invitato a firmare questo documento. Leggilo qui sopra, poi accetta oppure rifiuta.
-          </p>
-          <Button onClick={handleAccept} disabled={busy}>
-            Accetta l'invito
-          </Button>
-          <div className="mt-4 border-t border-slate-200 pt-4">
-            <Field label="Se rifiuti, puoi scrivere il motivo" hint="facoltativo">
-              <textarea
-                rows={2}
-                maxLength={500}
-                value={declineReason}
-                onChange={(event) => setDeclineReason(event.target.value)}
-                className={inputClass}
-              />
-            </Field>
-            <button
-              type="button"
-              onClick={handleDecline}
-              disabled={busy}
-              className="mt-2 rounded border border-red-300 px-4 py-2 text-sm font-medium text-red-800 disabled:opacity-50"
-            >
-              Rifiuta l'invito
-            </button>
-          </div>
-        </Card>
-      )}
-
-      {canSign && (
-        <Card title="Firma">
-          <p className="text-sm">
-            Leggi il documento qui sopra. Firmando approvi esattamente questi dati. Firmare è gratuito: non
-            parte nessuna transazione.
-          </p>
-          <dl className="my-3 space-y-1 text-sm">
-            <Row label="Azione" value="SIGN (approvo il documento)" />
-            <Row label="Sessione" value={session.chainSessionId} />
-            <Row label="Impronta del documento" value={session.documentHash} />
-            <Row label="Rete (chainId)" value={config ? String(config.chainId) : "…"} />
-            <Row label="Contratto" value={config?.contractAddress ?? "…"} />
-            <Row label="Messaggio che vedrai in MetaMask" value={messageHash || "…"} />
-            <Row label="Il tuo wallet" value={user.walletAddress} />
-          </dl>
-          {!isWalletAvailable() && (
-            <Alert kind="warning">MetaMask non trovato. Installa l'estensione e ricarica la pagina.</Alert>
+          {canAccept && (
+            <Card title="Invito" icon={MailCheck} className="!border-timbro/50">
+              <p className="mb-4 text-sm text-inchiostro-2">
+                Sei stato invitato a firmare questo documento. Leggilo qui sopra, poi accetta oppure rifiuta.
+              </p>
+              <Button variant="confirm" icon={Check} loading={busy} onClick={handleAccept} disabled={busy}>
+                Accetta l'invito
+              </Button>
+              <div className="mt-6 border-t border-dashed border-riga pt-5">
+                <Field label="Se rifiuti, puoi scrivere il motivo" hint="facoltativo">
+                  <textarea
+                    rows={2}
+                    maxLength={500}
+                    value={declineReason}
+                    onChange={(event) => setDeclineReason(event.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+                <Button variant="danger" icon={MailX} onClick={handleDecline} disabled={busy} className="mt-3">
+                  Rifiuta l'invito
+                </Button>
+              </div>
+            </Card>
           )}
-          <Button
-            variant="confirm"
-            onClick={handleSign}
-            disabled={busy || !messageHash || !isWalletAvailable() || (pdf && !pdf.hashMatches)}
-            className="mt-3"
-          >
-            Firma con MetaMask
-          </Button>
-        </Card>
-      )}
 
-      <RevocationPanel session={session} user={user} config={config} onChanged={loadSession} />
+          {canSign && (
+            <Card title="Firma" icon={PenLine} className="!border-timbro/50">
+              <p className="text-sm text-inchiostro-2">
+                Leggi il documento qui sopra. Firmando approvi esattamente questi dati. Firmare è gratuito: non
+                parte nessuna transazione.
+              </p>
+              <dl className={`my-4 rounded-xl border border-dashed border-inchiostro/25 bg-carta/70 px-4 ${dataListClass}`}>
+                <Row label="Azione" value="SIGN (approvo il documento)" />
+                <Row label="Sessione" value={session.chainSessionId} />
+                <Row label="Impronta del documento" value={session.documentHash} />
+                <Row label="Rete (chainId)" value={config ? String(config.chainId) : "…"} />
+                <Row label="Contratto" value={config?.contractAddress ?? "…"} />
+                <Row label="Messaggio che vedrai in MetaMask" value={messageHash || "…"} />
+                <Row label="Il tuo wallet" value={user.walletAddress} />
+              </dl>
+              {!isWalletAvailable() && (
+                <Alert kind="warning">MetaMask non trovato. Installa l'estensione e ricarica la pagina.</Alert>
+              )}
+              <Button
+                variant="confirm"
+                icon={PenLine}
+                loading={busy}
+                onClick={handleSign}
+                disabled={busy || !messageHash || !isWalletAvailable() || (pdf && !pdf.hashMatches)}
+                className="mt-3 !px-7 !py-3"
+              >
+                Firma con MetaMask
+              </Button>
+            </Card>
+          )}
 
-      {canCancel && (
-        <Card title="Annulla la sessione">
-          <p className="mb-3 text-sm">
-            Finché nessuno ha firmato puoi annullare la sessione. Dopo la prima firma non sarà più possibile:
-            servirà una revoca decisa insieme agli altri firmatari.
-          </p>
-          <button
-            type="button"
-            onClick={handleCancel}
-            disabled={busy}
-            className="rounded border border-red-300 px-4 py-2 text-sm font-medium text-red-800 disabled:opacity-50"
-          >
-            Annulla la sessione
-          </button>
-        </Card>
-      )}
+          <RevocationPanel session={session} user={user} config={config} onChanged={loadSession} />
 
-      {collecting && me.signed && (
-        <Alert kind="info">Hai firmato. Si aspettano le firme degli altri partecipanti.</Alert>
-      )}
+          {canCancel && (
+            <Card title="Annulla la sessione" icon={X}>
+              <p className="mb-4 text-sm text-inchiostro-2">
+                Finché nessuno ha firmato puoi annullare la sessione. Dopo la prima firma non sarà più possibile:
+                servirà una revoca decisa insieme agli altri firmatari.
+              </p>
+              <Button variant="danger" icon={X} onClick={handleCancel} disabled={busy}>
+                Annulla la sessione
+              </Button>
+            </Card>
+          )}
 
-      {error && <Alert>{error}</Alert>}
+          {collecting && me.signed && (
+            <Alert kind="info">Hai firmato. Si aspettano le firme degli altri partecipanti.</Alert>
+          )}
+
+          {error && <Alert>{error}</Alert>}
+        </div>
+
+        <div className="space-y-6">
+          <Card title="Partecipanti" icon={UsersRound}>
+            <ul className="divide-y divide-dashed divide-riga text-sm">
+              {session.participants.map((participant) => (
+                <li key={participant.email} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                  <Avatar name={participant.email} />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-semibold break-all">{participant.email}</span>
+                      {verifiedEmails.includes(participant.email) && <VerifiedBadge />}
+                      {participant.role === "creator" && <span className="text-inchiostro-3"> (creatore)</span>}
+                      {participant.email === user.email && <span className="text-inchiostro-3"> (tu)</span>}
+                    </p>
+                    <p
+                      className={`mt-1 flex items-center gap-1.5 ${participant.signed ? "font-medium text-ok" : "text-inchiostro-2"}`}
+                    >
+                      {participant.signed ? (
+                        <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      ) : participant.status === "declined" ? (
+                        <X className="h-4 w-4 shrink-0 text-errore" aria-hidden="true" />
+                      ) : participant.status === "accepted" ? (
+                        <Clock className="h-4 w-4 shrink-0 text-inchiostro-3" aria-hidden="true" />
+                      ) : (
+                        <Hourglass className="h-4 w-4 shrink-0 text-inchiostro-3" aria-hidden="true" />
+                      )}
+                      {participant.signed
+                        ? `Ha firmato il ${formatDateTime(participant.signedAt)}`
+                        : PARTICIPANT_STATUS_LABELS[participant.status]}
+                    </p>
+                    {participant.declineReason && (
+                      <p className="mt-1 rounded-lg bg-carta px-3 py-2 text-inchiostro-2">
+                        Motivo: {participant.declineReason}
+                      </p>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <SessionFeed events={events} />
+
+          <Card title="Dati della sessione" icon={Database}>
+            <dl className={dataListClass}>
+              <Row label="Stato" value={SESSION_STATUS_LABELS[session.status]} />
+              <Row label="Creata il" value={formatDateTime(session.createdAt)} />
+              {collecting && session.expiresAt && (
+                <Row label="Termine per firmare" value={formatDateTime(session.expiresAt)} />
+              )}
+              <Row label="File" value={session.fileName} />
+              <Row label="Documento medico" value={session.isMedical ? "sì" : "no"} />
+              <Row label="Impronta del documento (SHA-256)" value={session.documentHash} />
+              <Row label="Id della sessione sulla blockchain" value={session.chainSessionId} />
+              {session.registration && (
+                <>
+                  <Row label="Registrata il" value={formatDateTime(session.registration.completedAt)} />
+                  <Row label="Transazione" value={session.registration.txHash ?? "non disponibile"} />
+                  <Row label="Blocco" value={String(session.registration.blockNumber ?? "non disponibile")} />
+                  <Row label="Contratto" value={session.registration.contractAddress} />
+                </>
+              )}
+            </dl>
+          </Card>
+        </div>
+      </div>
     </div>
   );
 }

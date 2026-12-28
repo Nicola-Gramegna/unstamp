@@ -139,8 +139,8 @@ export function VerifiedBadge() {
 export function Row({ label, value }) {
   const isCode = typeof value === "string" && value.startsWith("0x");
   return (
-    <div className="grid gap-0.5 py-2.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] sm:gap-4">
-      <dt className="text-xs font-medium tracking-wide text-inchiostro-3 uppercase sm:pt-0.5">{label}</dt>
+    <div className="grid gap-0.5 py-2.5 @lg:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] @lg:gap-4">
+      <dt className="text-xs font-medium tracking-wide text-inchiostro-3 uppercase @lg:pt-0.5">{label}</dt>
       <dd className={`break-all text-inchiostro ${isCode ? "font-mono text-xs leading-relaxed" : "text-sm"}`}>
         {value}
       </dd>
@@ -148,7 +148,7 @@ export function Row({ label, value }) {
   );
 }
 
-export const dataListClass = "divide-y divide-dashed divide-riga";
+export const dataListClass = "@container divide-y divide-dashed divide-riga";
 
 export function Loading({ children = "Caricamento…" }) {
   return (

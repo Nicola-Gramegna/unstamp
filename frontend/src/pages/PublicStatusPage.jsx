@@ -1,7 +1,18 @@
 // Pagina pubblica raggiunta dal codice QR dell'attestato.
+import { ArrowRight, Blocks, ScanLine } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Alert, Card, Field, Row } from "../components/ui.jsx";
+import Verdict from "../components/Verdict.jsx";
+import {
+  Alert,
+  Card,
+  dataListClass,
+  Field,
+  FilePicker,
+  Loading,
+  PageHeader,
+  Row,
+} from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { hashFile } from "../lib/hash.js";
 import { formatDateTime } from "../lib/labels.js";
@@ -31,27 +42,31 @@ export default function PublicStatusPage() {
   }
 
   if (error) return <Alert>{error}</Alert>;
-  if (!status) return <p className="text-sm text-slate-500">Controllo sulla blockchain…</p>;
+  if (!status) return <Loading>Controllo sulla blockchain…</Loading>;
 
   return (
-    <div className="space-y-4">
-      <h2 className="text-lg font-semibold">Stato della registrazione</h2>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHeader
+        eyebrow="Pagina pubblica · dal codice QR"
+        title="Stato della registrazione"
+        description="Qui c'è solo ciò che è scritto sulla blockchain: nessun nome, nessun titolo, nessun contenuto."
+      />
 
       {status.registered && (
         <>
           {status.status === "revoked" ? (
-            <Alert kind="warning">
+            <Verdict kind="revoked" title="Sessione revocata">
               Questa sessione di firma è stata <strong>revocata</strong> con l'accordo di tutti i firmatari
               indicati: il documento con l'impronta riportata qui sotto non è più valido.
-            </Alert>
+            </Verdict>
           ) : (
-            <Alert kind="success">
+            <Verdict kind="success" title="Registrata sulla blockchain">
               Questa sessione di firma è registrata sulla blockchain: tutti i firmatari indicati hanno
               firmato il documento con l'impronta riportata qui sotto.
-            </Alert>
+            </Verdict>
           )}
-          <Card title="Dati pubblici">
-            <dl className="space-y-1 text-sm">
+          <Card title="Dati pubblici" icon={Blocks}>
+            <dl className={dataListClass}>
               <Row label="Stato" value={status.status === "revoked" ? "Revocata" : "Completata"} />
               {status.completedAt && <Row label="Registrata il" value={formatDateTime(status.completedAt)} />}
               {status.revokedAt && <Row label="Revocata il" value={formatDateTime(status.revokedAt)} />}
@@ -63,13 +78,13 @@ export default function PublicStatusPage() {
               <Row label="Rete (chainId)" value={String(status.chainId)} />
             </dl>
           </Card>
-          <Card title="Hai il documento? Controllalo">
-            <div className="space-y-3">
-              <p className="text-sm text-slate-600">
+          <Card title="Hai il documento? Controllalo" icon={ScanLine}>
+            <div className="space-y-4">
+              <p className="text-sm text-inchiostro-2">
                 Scegli il PDF: il file resta sul tuo computer, viene solo calcolata la sua impronta.
               </p>
               <Field label="Documento PDF">
-                <input type="file" accept="application/pdf" onChange={handleFileChange} className="text-sm" />
+                <FilePicker placeholder="Scegli il PDF da confrontare" accept="application/pdf" onChange={handleFileChange} />
               </Field>
               {fileMatches === true && (
                 <Alert kind="success">Il file è identico a quello firmato: l'impronta corrisponde.</Alert>
@@ -85,19 +100,25 @@ export default function PublicStatusPage() {
       )}
 
       {!status.registered && status.missingFromChain && (
-        <Alert kind="warning">
+        <Verdict kind="warning" title="Registrazione non trovata sulla blockchain">
           Questa sessione risulta nell'archivio di Unstamp, ma la registrazione non si trova sulla
           blockchain. In questo progetto didattico succede quando la rete locale di prova viene azzerata.
-        </Alert>
+        </Verdict>
       )}
 
       {!status.registered && !status.missingFromChain && (
-        <Alert>Nessuna registrazione trovata con questo codice. Controlla di aver aperto l'indirizzo completo.</Alert>
+        <Verdict kind="error" title="Nessuna registrazione">
+          Nessuna registrazione trovata con questo codice. Controlla di aver aperto l'indirizzo completo.
+        </Verdict>
       )}
 
       <p className="text-sm">
-        <Link to="/verifica" className="underline">
+        <Link
+          to="/verifica"
+          className="inline-flex items-center gap-1.5 font-semibold text-timbro underline decoration-timbro/40 underline-offset-4 hover:decoration-timbro"
+        >
           Verifica un altro documento caricando il PDF
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
       </p>
     </div>
