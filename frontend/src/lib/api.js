@@ -99,8 +99,13 @@ export function createSession({
   return request("/sessions", { method: "POST", body: form });
 }
 
-export function listSessions() {
-  return request("/sessions");
+export function listSessions(filters = {}) {
+  const params = new URLSearchParams();
+  for (const [name, value] of Object.entries(filters)) {
+    if (value) params.set(name, value);
+  }
+  const query = params.toString();
+  return request(query ? `/sessions?${query}` : "/sessions");
 }
 
 export function getSession(id) {

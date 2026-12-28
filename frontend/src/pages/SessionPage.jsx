@@ -153,7 +153,7 @@ export default function SessionPage() {
     <div className="space-y-4">
       <div>
         <Link to="/sessioni" className="text-sm underline">
-          ← Le mie sessioni
+          ← I miei documenti
         </Link>
         <h2 className="mt-2 text-lg font-semibold">{session.title}</h2>
         {session.description && <p className="text-sm text-slate-600">{session.description}</p>}

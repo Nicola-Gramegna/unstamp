@@ -17,6 +17,26 @@ const MAX_INVITE_SUBJECT_LENGTH = 150;
 const MAX_INVITE_BODY_LENGTH = 5000;
 const MAX_DECLINE_REASON_LENGTH = 500;
 
+export const STATUS_GROUPS = {
+  open: [
+    SESSION_STATUS.COLLECTING,
+    SESSION_STATUS.QUEUED,
+    SESSION_STATUS.REVOCATION_PROPOSED,
+    SESSION_STATUS.REVOCATION_QUEUED,
+  ],
+  completed: [SESSION_STATUS.REGISTERED],
+  revoked: [SESSION_STATUS.REVOKED],
+  closed: [
+    SESSION_STATUS.DECLINED,
+    SESSION_STATUS.EXPIRED,
+    SESSION_STATUS.CANCELLED,
+    SESSION_STATUS.FAILED,
+    SESSION_STATUS.REVOCATION_FAILED,
+  ],
+};
+const MAX_SEARCH_LENGTH = 100;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const PDF_SIGNATURE = Buffer.from("%PDF-");
 
 export function computeDocumentHash(buffer) {
@@ -430,8 +450,36 @@ export function createSessionService({
       return { session: toPublicSession(latest) };
     },
 
-    async listSessions(user) {
-      const sessions = await sessionRepository.findByParticipantEmail(user.email);
+    async listSessions(user, { q, group, role, from, to } = {}) {
+      const filters = {};
+
+      if (q !== undefined && q !== "") {
+        if (typeof q !== "string" || q.length > MAX_SEARCH_LENGTH) {
+          throw badRequest(`Il testo da cercare puo' avere al massimo ${MAX_SEARCH_LENGTH} caratteri`);
+        }
+        if (q.trim() !== "") filters.text = q.trim();
+      }
+      if (group !== undefined && group !== "") {
+        if (!Object.hasOwn(STATUS_GROUPS, group)) throw badRequest("Filtro sullo stato non valido");
+        filters.statuses = STATUS_GROUPS[group];
+      }
+      if (role !== undefined && role !== "") {
+        if (role !== "creator" && role !== "invitee") throw badRequest("Filtro sul ruolo non valido");
+        filters.role = role;
+      }
+
+      const parseDay = (value, name) => {
+        if (value === undefined || value === "") return null;
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? new Date(`${value}T00:00:00Z`) : null;
+        if (!date || Number.isNaN(date.getTime())) throw badRequest(`Data non valida: ${name}`);
+        return date;
+      };
+      const fromDay = parseDay(from, "dal");
+      const toDay = parseDay(to, "al");
+      if (fromDay) filters.from = fromDay;
+      if (toDay) filters.to = new Date(toDay.getTime() + DAY_MS);
+
+      const sessions = await sessionRepository.findByParticipantEmail(user.email, filters);
       return { sessions: sessions.map(toPublicSession) };
     },
 

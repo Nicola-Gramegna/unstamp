@@ -42,8 +42,20 @@ export function createSessionRepository({ db }) {
       return sessions.findOne({ _id: new ObjectId(id) });
     },
 
-    findByParticipantEmail(email) {
-      return sessions.find({ "participants.email": email }).sort({ createdAt: -1 }).toArray();
+    findByParticipantEmail(email, { text, statuses, role, from, to } = {}) {
+      const query = { participants: { $elemMatch: role ? { email, role } : { email } } };
+      if (statuses) query.status = { $in: statuses };
+      if (text) {
+        const literal = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const contains = { $regex: literal, $options: "i" };
+        query.$or = [{ title: contains }, { fileName: contains }];
+      }
+      if (from || to) {
+        query.createdAt = {};
+        if (from) query.createdAt.$gte = from;
+        if (to) query.createdAt.$lt = to;
+      }
+      return sessions.find(query).sort({ createdAt: -1 }).toArray();
     },
 
     countRegisteredByDocumentHash(documentHash) {

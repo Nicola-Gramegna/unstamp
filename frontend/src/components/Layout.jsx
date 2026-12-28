@@ -28,7 +28,7 @@ export default function Layout() {
             {user ? (
               <>
                 <Link to="/sessioni" className="underline">
-                  Le mie sessioni
+                  I miei documenti
                 </Link>
                 <Link to="/notifiche" className="underline">
                   Notifiche

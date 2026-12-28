@@ -39,7 +39,8 @@ export function createSessionController({ sessionService }) {
     },
 
     async list(req, res) {
-      res.json(await sessionService.listSessions(req.user));
+      const { q, group, role, from, to } = req.query;
+      res.json(await sessionService.listSessions(req.user, { q, group, role, from, to }));
     },
 
     async get(req, res) {
