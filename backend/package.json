@@ -9,6 +9,7 @@
     "dev": "node --env-file-if-exists=../.env --watch src/server.js",
     "worker": "node --env-file-if-exists=../.env src/worker.js",
     "ai:prova": "node --env-file-if-exists=../.env scripts/provaAi.js",
+    "prova:percorso": "node scripts/provaPercorso.js",
     "test": "node --test \"test/**/*.test.js\""
   },
   "dependencies": {
