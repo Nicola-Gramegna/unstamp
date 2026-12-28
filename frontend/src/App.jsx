@@ -4,6 +4,7 @@ import Layout from "./components/Layout.jsx";
 import RequireAuth from "./components/RequireAuth.jsx";
 import { AuthProvider } from "./lib/auth.jsx";
 import { NotificationsProvider } from "./lib/notifications.jsx";
+import LandingPage from "./pages/LandingPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NewSessionPage from "./pages/NewSessionPage.jsx";
 import NotificationsPage from "./pages/NotificationsPage.jsx";
@@ -23,6 +24,7 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route element={<Layout />}>
+              <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/registrazione" element={<RegisterPage />} />
               <Route path="/verifica" element={<VerifyPage />} />

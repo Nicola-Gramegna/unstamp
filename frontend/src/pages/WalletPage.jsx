@@ -1,7 +1,9 @@
 // Collegamento del wallet all'account.
+import { Wallet } from "lucide-react";
 import { useState } from "react";
 import { Navigate, useLocation } from "react-router";
-import { Alert, Button, Card, Row } from "../components/ui.jsx";
+import AuthFrame from "../components/AuthFrame.jsx";
+import { Alert, Button, dataListClass, Row } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { useAuth } from "../lib/auth.jsx";
 import { connectWallet, isWalletAvailable, readableWalletError, signText } from "../lib/wallet.js";
@@ -33,14 +35,23 @@ export default function WalletPage() {
   }
 
   return (
-    <Card title="Collega il tuo wallet">
-      <div className="space-y-4 text-sm">
-        <p>
+    <AuthFrame
+      eyebrow="Ultimo passo"
+      title="Collega il tuo wallet"
+      quote="La tua firma è una chiave che hai solo tu."
+      points={[
+        "MetaMask ti mostra un breve messaggio da firmare.",
+        "La firma prova che l'indirizzo è tuo.",
+        "Nessuna transazione, nessun costo.",
+      ]}
+    >
+      <div className="space-y-5 text-sm">
+        <p className="leading-relaxed text-inchiostro-2">
           Per firmare i documenti serve un wallet (MetaMask). Collegalo ora: MetaMask ti chiederà di
           firmare un breve messaggio che prova che l'indirizzo è tuo. È gratuito: non parte nessuna
           transazione e non servono fondi.
         </p>
-        <dl>
+        <dl className={`rounded-xl border border-riga bg-white px-4 ${dataListClass}`}>
           <Row label="Account" value={user.email} />
         </dl>
         {!isWalletAvailable() && (
@@ -49,10 +60,17 @@ export default function WalletPage() {
           </Alert>
         )}
         {error && <Alert>{error}</Alert>}
-        <Button onClick={handleLink} disabled={busy || !isWalletAvailable()}>
+        <Button
+          variant="confirm"
+          icon={Wallet}
+          loading={busy}
+          onClick={handleLink}
+          disabled={busy || !isWalletAvailable()}
+          className="w-full !py-3"
+        >
           Collega MetaMask
         </Button>
       </div>
-    </Card>
+    </AuthFrame>
   );
 }

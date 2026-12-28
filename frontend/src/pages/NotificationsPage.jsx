@@ -1,7 +1,8 @@
 // Elenco delle notifiche.
+import { Bell, BellOff, CheckCheck, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Alert, Button, Card } from "../components/ui.jsx";
+import { Alert, Button, EmptyState, PageHeader, SkeletonList } from "../components/ui.jsx";
 import * as api from "../lib/api.js";
 import { formatDateTime } from "../lib/labels.js";
 import { useNotifications } from "../lib/notifications.jsx";
@@ -45,27 +46,66 @@ export default function NotificationsPage() {
   const hasUnread = notifications?.some((notification) => !notification.read);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Notifiche</h2>
-        {hasUnread && <Button onClick={handleReadAll}>Segna tutte come lette</Button>}
-      </div>
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Novità"
+        title="Notifiche"
+        description="Inviti, firme, scadenze, registrazioni e revoche delle tue sessioni."
+        actions={
+          hasUnread && (
+            <Button variant="secondary" icon={CheckCheck} onClick={handleReadAll}>
+              Segna tutte come lette
+            </Button>
+          )
+        }
+      />
 
       {error && <Alert>{error}</Alert>}
-      {notifications === null && !error && <p className="text-sm text-slate-500">Caricamento…</p>}
-      {notifications?.length === 0 && <Alert kind="info">Non hai ancora notifiche.</Alert>}
+      {notifications === null && !error && <SkeletonList rows={4} />}
+      {notifications?.length === 0 && (
+        <EmptyState icon={BellOff} title="Tutto tranquillo">
+          Non hai ancora notifiche.
+        </EmptyState>
+      )}
 
-      {notifications?.map((notification) => (
-        <Card key={notification.id}>
-          <button type="button" onClick={() => handleOpen(notification)} className="block w-full text-left">
-            <p className={`text-sm ${notification.read ? "text-slate-600" : "font-semibold"}`}>
-              {!notification.read && <span className="mr-2 text-emerald-700">● nuova</span>}
-              {notification.text}
-            </p>
-            <p className="text-xs text-slate-500">{formatDateTime(notification.createdAt)}</p>
-          </button>
-        </Card>
-      ))}
+      <ul className="space-y-2.5">
+        {notifications?.map((notification) => (
+          <li key={notification.id}>
+            <button
+              type="button"
+              onClick={() => handleOpen(notification)}
+              className={`group flex w-full animate-entra items-center gap-4 rounded-2xl border p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-timbro ${
+                notification.read ? "border-riga bg-foglio/60" : "border-timbro/40 bg-foglio shadow-[0_14px_28px_-22px_var(--color-timbro)]"
+              }`}
+            >
+              <span
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${
+                  notification.read ? "bg-carta-scura text-inchiostro-3" : "bg-timbro text-foglio"
+                }`}
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className={`block text-sm ${notification.read ? "text-inchiostro-2" : "font-semibold"}`}>
+                  {!notification.read && (
+                    <span className="mr-2 rounded-full bg-timbro-chiaro px-2 py-0.5 text-xs font-semibold text-timbro-scuro">
+                      ● nuova
+                    </span>
+                  )}
+                  {notification.text}
+                </span>
+                <span className="mt-1 block font-mono text-xs text-inchiostro-3">
+                  {formatDateTime(notification.createdAt)}
+                </span>
+              </span>
+              <ChevronRight
+                className="h-5 w-5 shrink-0 text-inchiostro-3 transition group-hover:translate-x-1 group-hover:text-timbro"
+                aria-hidden="true"
+              />
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
