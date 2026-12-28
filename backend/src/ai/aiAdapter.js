@@ -51,6 +51,7 @@ const MAX_DOCUMENT_CHARS = 8000;
 export function createAiAdapter({
   apiKey,
   model = "gemini-3.8-flash",
+  fallbackModel = "gemini-3.5-flash-lite",
   maxRequestsPerMinute = 10,
   timeoutMs = 20_000,
   client = null,
@@ -60,14 +61,18 @@ export function createAiAdapter({
 
   const geminiClient = client ?? (apiKey ? new GoogleGenAI({ apiKey }) : null);
 
-  async function askGeminiForJson({ prompt, schema, attachments = [] }) {
-    const request = geminiClient.interactions.create({
-      model,
-      input: attachments.length === 0 ? prompt : [{ type: "text", text: prompt }, ...attachments],
-      system_instruction: SYSTEM_INSTRUCTION,
-      response_format: { type: "text", mime_type: "application/json", schema },
-      store: false,
-    });
+  async function askGeminiForJson({ modelName, prompt, schema, attachments = [] }) {
+    const request = geminiClient.interactions.create(
+      {
+        model: modelName,
+        input: attachments.length === 0 ? prompt : [{ type: "text", text: prompt }, ...attachments],
+        system_instruction: SYSTEM_INSTRUCTION,
+        response_format: { type: "text", mime_type: "application/json", schema },
+        store: false,
+      },
+      // Nessun tentativo automatico della libreria: gli errori li gestisce l'adattatore.
+      { maxRetries: 0 },
+    );
     const timeout = new Promise((resolve, reject) => {
       setTimeout(() => reject(new Error("Gemini non ha risposto in tempo")), timeoutMs).unref();
     });
@@ -81,14 +86,20 @@ export function createAiAdapter({
     if (!geminiClient) return mock("chiave di Gemini non configurata");
     if (!rateLimiter.tryAcquire()) return mock("limite di richieste al minuto raggiunto");
 
-    try {
-      const answer = await askGeminiForJson({ prompt, schema, attachments });
-      if (!isValid(answer)) return mock("risposta di Gemini incompleta");
-      return { ...answer, source: AI_SOURCE.GEMINI, mockReason: null };
-    } catch (err) {
-      console.warn(`[ai] Gemini non disponibile, uso la modalita' finta: ${err.message}`);
-      return mock("errore del servizio Gemini");
+    const modelNames = [...new Set([model, fallbackModel].filter(Boolean))];
+
+    for (const modelName of modelNames) {
+      try {
+        const answer = await askGeminiForJson({ modelName, prompt, schema, attachments });
+        if (!isValid(answer)) return mock("risposta di Gemini incompleta");
+        return { ...answer, source: AI_SOURCE.GEMINI, mockReason: null };
+      } catch (err) {
+        console.warn(`[ai] Gemini (${modelName}) non disponibile: ${err.message}`);
+        // 429: quota del modello esaurita, si prova il modello di riserva.
+        if (err.status !== 429) return mock("errore del servizio Gemini");
+      }
     }
+    return mock("limite di richieste gratuite di Gemini raggiunto: riprova piu' tardi");
   }
 
   return {

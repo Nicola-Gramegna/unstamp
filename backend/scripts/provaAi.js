@@ -4,6 +4,7 @@ import { createAiAdapter } from "../src/ai/aiAdapter.js";
 const adapter = createAiAdapter({
   apiKey: process.env.GEMINI_API_KEY || null,
   model: process.env.GEMINI_MODEL || undefined,
+  fallbackModel: process.env.GEMINI_FALLBACK_MODEL || undefined,
 });
 
 console.log(adapter.isRealModeAvailable() ? "Chiave trovata: chiedo a Gemini..." : "Nessuna chiave: modalita' finta.");

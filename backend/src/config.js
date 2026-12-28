@@ -65,6 +65,7 @@ export function loadConfig(env = process.env) {
     ai: {
       apiKey: env.GEMINI_API_KEY || null,
       model: env.GEMINI_MODEL || "gemini-3.8-flash",
+      fallbackModel: env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite",
       maxRequestsPerMinute: Number(env.AI_MAX_REQUESTS_PER_MINUTE || 10),
     },
 

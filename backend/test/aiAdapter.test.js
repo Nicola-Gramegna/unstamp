@@ -12,15 +12,24 @@ const SECRET_TEXT = "DIAGNOSI-SEGRETA-12345";
 
 function fakeClient(respond) {
   const requests = [];
+  const options = [];
   return {
     requests,
+    options,
     interactions: {
-      async create(request) {
+      async create(request, requestOptions) {
         requests.push(request);
+        options.push(requestOptions);
         return respond(request);
       },
     },
   };
+}
+
+function tooManyRequests() {
+  const error = new Error("429 Rate limit exceeded");
+  error.status = 429;
+  return error;
 }
 
 const goodAnswer = () => ({
@@ -117,9 +126,9 @@ describe("aiAdapter: con Gemini (client finto)", () => {
     assert.match(client.requests[0].input, /via Roma/);
   });
 
-  it("se Gemini da' errore usa la bozza di esempio", async () => {
+  it("se Gemini da' errore usa la bozza di esempio, senza provare altri modelli", async () => {
     const client = fakeClient(() => {
-      throw new Error("429 RESOURCE_EXHAUSTED");
+      throw new Error("500 INTERNAL");
     });
     const adapter = createAiAdapter({ client });
 
@@ -127,6 +136,42 @@ describe("aiAdapter: con Gemini (client finto)", () => {
 
     assert.equal(draft.source, AI_SOURCE.MOCK);
     assert.match(draft.mockReason, /errore/);
+    assert.equal(client.requests.length, 1);
+  });
+
+  it("chiede alla libreria di non ritentare da sola", async () => {
+    const client = fakeClient(goodAnswer);
+    await createAiAdapter({ client }).draftInvitation(invitation);
+    assert.deepEqual(client.options[0], { maxRetries: 0 });
+  });
+
+  it("se il modello principale ha finito le richieste (429) usa il modello di riserva", async () => {
+    const client = fakeClient((request) => {
+      if (request.model === "principale") throw tooManyRequests();
+      return goodAnswer();
+    });
+    const adapter = createAiAdapter({ client, model: "principale", fallbackModel: "riserva" });
+
+    const draft = await adapter.draftInvitation(invitation);
+
+    assert.equal(draft.source, AI_SOURCE.GEMINI);
+    assert.deepEqual(
+      client.requests.map((request) => request.model),
+      ["principale", "riserva"],
+    );
+  });
+
+  it("se anche il modello di riserva ha finito le richieste usa la bozza di esempio e dice perche'", async () => {
+    const client = fakeClient(() => {
+      throw tooManyRequests();
+    });
+    const adapter = createAiAdapter({ client, model: "principale", fallbackModel: "riserva" });
+
+    const draft = await adapter.draftInvitation(invitation);
+
+    assert.equal(draft.source, AI_SOURCE.MOCK);
+    assert.match(draft.mockReason, /limite di richieste gratuite/);
+    assert.equal(client.requests.length, 2);
   });
 
   it("se la risposta non e' JSON valido usa la bozza di esempio", async () => {
